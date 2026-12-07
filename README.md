@@ -1,2 +1,26 @@
 # Sparkle
-Huntrezz’s browser editor for making and restoring Spark AR filters. Publish your own filters from GitHub and share a playable link.
+
+Sparkle is Huntrezz Janos’s browser editor for making and restoring Spark AR filters. Open a project, preview it, and export a supported effect as an `.arexport` file.
+
+[Open Sparkle](https://huntrezz.com/sparkle/) · [Try the Mint Cube example](https://huntrezz.com/infilteriteration_viewer/#github=https%3A%2F%2Fgithub.com%2Fhuntrezzjanos%2FSparkle%2Fblob%2Fmain%2Fexamples%2FMint-Cube.arexport) · [Explore Infilteriterations](https://huntrezz.com/infilteriterations)
+
+## Publish a filter
+
+1. **Export your filter.** Save your finished `.arexport` from Sparkle, or use an existing export.
+2. **Put it on your GitHub.** [Create a public repository](https://github.com/new), or open one you own. Choose **Add file → Upload files**, add your `.arexport`, and commit. In an empty repository, choose **uploading an existing file**. People with the link can download the export, including any editable project it contains.
+3. **Copy the file’s address.** Click the `.arexport` filename in your repository and copy the address from your browser. Use the page for that specific file.
+4. **Share the playable link.** [Open the link maker](https://huntrezz.com/infilteriteration_viewer/?publish=1), paste the address, and choose **Copy playable link**. Send that link to anyone. **Open filter** lets you test it first.
+
+Your GitHub account hosts the file. Visitors open it in their browser without signing in. Camera access is optional for supported effects. Replacing the file at the same branch and path updates the filter behind your link.
+
+GitHub’s website accepts files up to 25 MiB per upload. For a larger export, use Git to push a file up to 100 MiB. [GitHub file limits](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github)
+
+## Run the editor on your computer
+
+The [browser distribution](web/sparkle/) contains Sparkle’s JavaScript and styles. [The Viewer](web/infilteriteration_viewer/) opens exports and makes links for GitHub-hosted filters. The [GitHub sharing module](viewer/github-filters.js) contains the readable implementation of that feature.
+
+Download the [Sparkle browser package](https://github.com/huntrezzjanos/Sparkle/archive/refs/heads/main.zip), extract it, and run `python run_sparkle.py` from the extracted folder using Python 3.10 or newer. On Windows you can also use `py run_sparkle.py`. Open **http://127.0.0.1:4173/sparkle/**. The first time you use a feature, the launcher downloads its matching public runtime assets and caches them locally. Stop the server with Ctrl+C.
+
+The editor supports a growing subset of Spark AR projects. Open the Compatibility report in Sparkle for details about a particular project.
+
+[Huntrezz Janos](https://huntrezz.com/) · [Third-party notices](notices/)

@@ -1,0 +1,1 @@
+[Mint Cube](https://huntrezz.com/infilteriteration_viewer/#github=https%3A%2F%2Fgithub.com%2Fhuntrezzjanos%2FSparkle%2Fblob%2Fmain%2Fexamples%2FMint-Cube.arexport) is a small, self-contained example. Its export contains a single mint-colored cube and can be opened directly in Sparkle or the Viewer.

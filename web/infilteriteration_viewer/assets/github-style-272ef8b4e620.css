@@ -1,0 +1,12 @@
+#github-filter-dialog{box-sizing:border-box;width:min(90vw,30rem);max-height:85dvh;overflow:auto;padding:1.5rem;background:#191719;color:#f7f3eb;border:1px solid #ffffff35;border-radius:1.25rem;font:inherit}
+#github-filter-dialog::backdrop{background:#080708bf}
+#github-filter-dialog h2{font-size:1.5rem;margin:0 0 .75rem}
+#github-filter-dialog p{line-height:1.5;margin:0 0 1rem}
+#github-filter-dialog label{display:block;font-weight:650;margin-bottom:.35rem}
+#github-filter-dialog input{box-sizing:border-box;width:100%;padding:.75rem;background:#100f10;color:inherit;font:inherit;border:1px solid #ffffff50;border-radius:.55rem}
+#github-filter-dialog .github-actions,#github-filter-dialog .github-footer{display:flex;align-items:center;flex-wrap:wrap;gap:.6rem;margin:1rem 0}
+#github-filter-dialog .github-footer{justify-content:space-between;margin-bottom:0}
+#github-filter-dialog a{color:#d3ff73}
+#github-filter-dialog [role=status]:empty{display:none}
+#github-filter-welcome{display:block;margin:.7rem auto 0}
+#github-filter-welcome[hidden],#github-filter-button[hidden],#github-filter-dialog [hidden]{display:none}

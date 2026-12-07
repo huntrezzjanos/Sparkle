@@ -1,0 +1,1 @@
+The Viewer uses these controls to open and share a public GitHub file. It downloads the export directly into the visitor’s browser. The built Viewer entry integrates the module with the same import pipeline used for locally selected files.

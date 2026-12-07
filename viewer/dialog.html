@@ -1,0 +1,12 @@
+<dialog id="github-filter-dialog" aria-labelledby="github-filter-title">
+  <form>
+    <h2 id="github-filter-title">Play a filter from GitHub</h2>
+    <p>Upload your .arexport to your own public GitHub repository. Paste the link to that file here.</p>
+    <label for="github-filter-source">GitHub file link</label>
+    <input id="github-filter-source" type="url" required autocomplete="off" spellcheck="false" placeholder="https://github.com/artist/filters/blob/main/filter.arexport">
+    <div class="github-actions"><button type="submit" class="start">Open filter</button><button data-copy type="button" class="pill">Copy playable link</button></div>
+    <input data-result readonly hidden aria-label="Playable filter link">
+    <p role="status" aria-live="polite"></p>
+    <div class="github-footer"><a data-repository href="">How to publish your filter</a><button data-close class="pill" type="button">Close</button></div>
+  </form>
+</dialog>

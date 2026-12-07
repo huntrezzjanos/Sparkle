@@ -1,0 +1,1 @@
+function e(e){if(!e.startsWith(`/`)||e.startsWith(`//`)||e.includes(`..`))throw Error(`Invalid application asset path`);return(e===`/core.wasm`||e===`/studio-core.wasm`||e.startsWith(`/assets/studio/dolapo/`)||e.startsWith(`/assets/studio/builtin-env/`)?`/infilteriteration_viewer/`:`/infilteriterations-mirror/`).replace(/\/$/,``)+e}export{e as t};
