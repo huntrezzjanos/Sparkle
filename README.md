@@ -31,6 +31,8 @@ The stock Background template exports directly with its packaged PNG and foregro
 
 The stock Face Mask template now exports its artwork and mask as separate textures and preserves their alpha and base-color patch connections. On single-face playback, the other saved tracker slots stay idle.
 
+The original Area51 export exercises SDK 68 face-warp masks, camera retouching, and a tap-driven subtractive tint with person segmentation. Sparkle plays these passes in Studio and the Viewer with the same prepared camera crop.
+
 The editor supports a growing subset of Spark AR projects. Open the Compatibility report in Sparkle for details about a particular project.
 
 [Huntrezz Janos](https://huntrezz.com/) · [Third-party notices](notices/)
