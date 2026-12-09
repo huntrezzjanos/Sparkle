@@ -21,7 +21,7 @@ The [browser distribution](web/sparkle/) includes the Studio entry page. [The Vi
 
 Download the [Sparkle browser package](https://github.com/huntrezzjanos/Sparkle/archive/refs/heads/main.zip), extract it, and run `python run_sparkle.py` from the extracted folder using Python 3.10 or newer. On Windows you can also use `py run_sparkle.py`. Open **http://127.0.0.1:4173/sparkle/**. The first time you use a feature, the launcher downloads its matching public runtime assets and caches them locally. Stop the server with Ctrl+C.
 
-The [release manifest](release-runtime.json) pins the Studio and Viewer to the same verified Netlify deployment. This release adds eye-corner and mouth-driven particle playback, export support for the tested legacy particle projects, and Inspector controls that preserve the live preview when you change particle settings.
+The [release manifest](release-runtime.json) pins the Studio and Viewer to the same verified Netlify deployment. Sparkle supports eye-corner and mouth-driven particle playback, export for the tested legacy particle projects, and Inspector controls that preserve the live preview when you change particle settings. This release also restores the Blink → Switch → Birthrate patch chain used by the archived laser effect.
 
 The editor supports a growing subset of Spark AR projects. Open the Compatibility report in Sparkle for details about a particular project.
 
