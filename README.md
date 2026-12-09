@@ -35,6 +35,8 @@ The original Area51 export exercises SDK 68 face-warp masks, camera retouching, 
 
 Sparkle also saves and re-exports the editable Area51 project. The generated profiles retain its saved tracker slots, warp shapes, retouching, and person-masked tint parameters. Changes to tint opacity survive saving, reopening, and playing the new export.
 
+The editable Area51 simulator now draws the saved warp and retouch passes and the person-masked tint before export. Tint opacity changes appear on the paused simulator frame, and Simulate Touch switches the saved colors.
+
 The editor supports a growing subset of Spark AR projects. Open the Compatibility report in Sparkle for details about a particular project.
 
 [Huntrezz Janos](https://huntrezz.com/) · [Third-party notices](notices/)
