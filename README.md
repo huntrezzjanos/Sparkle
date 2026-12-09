@@ -23,6 +23,8 @@ Download the [Sparkle browser package](https://github.com/huntrezzjanos/Sparkle/
 
 The [release manifest](release-runtime.json) pins the Studio and Viewer to the same verified Netlify deployment. Sparkle supports eye-corner and mouth-driven particle playback, export for the tested legacy particle projects, and Inspector controls that preserve the live preview when you change particle settings. The archived laser effect now uses its Blink and Switch patches to control both particle birthrate and when the eye groups are drawn. The renderer uses the saved diffuse inputs for the beam and eye flares. Tapping while the blink switch is on cycles the saved red, purple, and green palette.
 
+Shader graphs also support Screen, Minimum, and Maximum blending, the scalar-weighted Mix patch, and Swizzle channels that insert zero or one.
+
 The editor supports a growing subset of Spark AR projects. Open the Compatibility report in Sparkle for details about a particular project.
 
 [Huntrezz Janos](https://huntrezz.com/) · [Third-party notices](notices/)
