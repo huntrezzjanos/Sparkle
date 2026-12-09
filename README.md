@@ -33,6 +33,8 @@ The stock Face Mask template now exports its artwork and mask as separate textur
 
 The original Area51 export exercises SDK 68 face-warp masks, camera retouching, and a tap-driven subtractive tint with person segmentation. Sparkle plays these passes in Studio and the Viewer with the same prepared camera crop.
 
+Sparkle also saves and re-exports the editable Area51 project. The generated profiles retain its saved tracker slots, warp shapes, retouching, and person-masked tint parameters. Changes to tint opacity survive saving, reopening, and playing the new export.
+
 The editor supports a growing subset of Spark AR projects. Open the Compatibility report in Sparkle for details about a particular project.
 
 [Huntrezz Janos](https://huntrezz.com/) · [Third-party notices](notices/)
