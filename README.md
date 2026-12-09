@@ -25,6 +25,8 @@ The [release manifest](release-runtime.json) pins the Studio and Viewer to the s
 
 Shader graphs support the thirteen v181 Blend patch modes, circular gradients, scalar exponential smoothing, the Mix patch, and Swizzle channels that insert zero or one. Laser's background tint now fades after a blink and changes color with the eye flares when you tap. Its saved tracked transforms now aim both beams from head movement. Sparkle also plays and preserves Shader Derivative patches in supported graphs.
 
+Supported v67 effects such as Laser now export directly from source with uncompressed, ETC2, and PVRTC profiles. Sparkle preserves texture filtering, mip levels, and one-bit alpha where the original export used them.
+
 The editor supports a growing subset of Spark AR projects. Open the Compatibility report in Sparkle for details about a particular project.
 
 [Huntrezz Janos](https://huntrezz.com/) · [Third-party notices](notices/)
