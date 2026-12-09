@@ -27,6 +27,8 @@ Shader graphs support the thirteen v181 Blend patch modes, circular gradients, s
 
 Supported v67 effects such as Laser now export directly from source with uncompressed, ETC2, and PVRTC profiles. Sparkle preserves texture filtering, mip levels, and one-bit alpha where the original export used them.
 
+The stock Background template exports directly with its packaged PNG and foreground mask. The compiler reads the PNG dimensions from the verified asset and retains the original editable data in the embedded project.
+
 The editor supports a growing subset of Spark AR projects. Open the Compatibility report in Sparkle for details about a particular project.
 
 [Huntrezz Janos](https://huntrezz.com/) · [Third-party notices](notices/)
