@@ -14,16 +14,18 @@ ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
 CACHE = ROOT / ".sparkle-cache"
 RUNTIME = json.loads((ROOT / "runtime.json").read_text(encoding="utf-8"))
+RELEASE_MANIFEST = ROOT / "release-runtime.json"
+RELEASE = json.loads(RELEASE_MANIFEST.read_text(encoding="utf-8")) if RELEASE_MANIFEST.is_file() else None
 MIME = {".wasm": "application/wasm", ".mjs": "text/javascript", ".js": "text/javascript",
         ".arprojpkg": "application/zip", ".arexport": "application/zip"}
 
 
-def cached_file(path, digest):
+def cached_file(path, digest, origin):
     cached = CACHE / digest
     if cached.is_file():
         return cached
     CACHE.mkdir(exist_ok=True)
-    url = RUNTIME["origin"] + quote(path, safe="/")
+    url = origin + quote(path, safe="/")
     request = Request(url, headers={"Accept-Encoding": "identity"})
     with NamedTemporaryFile(dir=CACHE, delete=False) as output:
         temporary = Path(output.name)
@@ -68,12 +70,19 @@ class SparkleHandler(BaseHTTPRequestHandler):
         file = (WEB / path[1:]).resolve()
         if not file.is_relative_to(WEB):
             return self.send_error(404)
+        release_digest = RELEASE["files"].get(path) if RELEASE else None
+        if release_digest and file.is_file():
+            # A file tracked by an older browser package must not shadow the
+            # same public path in a newer verified release.
+            if sha1(file.read_bytes()).hexdigest() != release_digest:
+                file = WEB / ".missing-release-file"
         if not file.is_file():
-            digest = RUNTIME["files"].get(path)
+            digest = release_digest or RUNTIME["files"].get(path)
             if not digest:
                 return self.send_error(404)
             try:
-                file = cached_file(path, digest)
+                origin = RELEASE["origin"] if release_digest else RUNTIME["origin"]
+                file = cached_file(path, digest, origin)
             except (HTTPError, URLError, TimeoutError, ValueError, OSError) as error:
                 return self.send_error(502, "Could not load this runtime asset", str(error))
         size = file.stat().st_size

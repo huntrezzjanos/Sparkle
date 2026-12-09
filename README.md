@@ -17,9 +17,11 @@ GitHub’s website accepts files up to 25 MiB per upload. For a larger export, u
 
 ## Run the editor on your computer
 
-The [browser distribution](web/sparkle/) contains Sparkle’s JavaScript and styles. [The Viewer](web/infilteriteration_viewer/) opens exports and makes links for GitHub-hosted filters. The [GitHub sharing module](viewer/github-filters.js) contains the readable implementation of that feature.
+The [browser distribution](web/sparkle/) includes the Studio entry page. [The Viewer](web/infilteriteration_viewer/) opens exports and makes links for GitHub-hosted filters. The [GitHub sharing module](viewer/github-filters.js) contains the readable implementation of that feature.
 
 Download the [Sparkle browser package](https://github.com/huntrezzjanos/Sparkle/archive/refs/heads/main.zip), extract it, and run `python run_sparkle.py` from the extracted folder using Python 3.10 or newer. On Windows you can also use `py run_sparkle.py`. Open **http://127.0.0.1:4173/sparkle/**. The first time you use a feature, the launcher downloads its matching public runtime assets and caches them locally. Stop the server with Ctrl+C.
+
+The [release manifest](release-runtime.json) pins the Studio and Viewer to the same verified Netlify deployment. This release adds eye-corner and mouth-driven particle playback, export support for the tested legacy particle projects, and Inspector controls that preserve the live preview when you change particle settings.
 
 The editor supports a growing subset of Spark AR projects. Open the Compatibility report in Sparkle for details about a particular project.
 
