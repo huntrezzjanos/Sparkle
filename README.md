@@ -29,6 +29,8 @@ Supported v67 effects such as Laser now export directly from source with uncompr
 
 The stock Background template exports directly with its packaged PNG and foreground mask. The compiler reads the PNG dimensions from the verified asset and retains the original editable data in the embedded project.
 
+The stock Face Mask template now exports its artwork and mask as separate textures and preserves their alpha and base-color patch connections. On single-face playback, the other saved tracker slots stay idle.
+
 The editor supports a growing subset of Spark AR projects. Open the Compatibility report in Sparkle for details about a particular project.
 
 [Huntrezz Janos](https://huntrezz.com/) · [Third-party notices](notices/)
