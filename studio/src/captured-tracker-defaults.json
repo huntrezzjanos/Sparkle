@@ -1,0 +1,98 @@
+{
+  "Plane Tracker": {
+    "animationMask": {
+      "position": false,
+      "rotation": false,
+      "scale": false
+    },
+    "automaticDropEnabled": true,
+    "cameraVisibility": 1,
+    "estimateRealScale": false,
+    "hidden": false,
+    "isTargetTextureIdentifierEnabled": false,
+    "isTrackingTarget": false,
+    "mode": 0,
+    "modelName": "plane_tracker_model",
+    "name": "planeTracker0",
+    "outputVisibility": 3,
+    "physicsEnabled": false,
+    "tags": [],
+    "targetWidth": 0.3,
+    "transform": {
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "sx": 1,
+      "sy": 1,
+      "sz": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0
+    }
+  },
+  "Target Tracker": {
+    "animationMask": {
+      "position": false,
+      "rotation": false,
+      "scale": false
+    },
+    "cameraVisibility": 1,
+    "depth": 0.10000000149011612,
+    "height": 0.10000000149011612,
+    "hidden": false,
+    "isStaticTarget": false,
+    "isTargetTextureIdentifierEnabled": false,
+    "largerArcEndX": 512,
+    "largerArcEndY": 512,
+    "largerRadius": 0.10000000149011612,
+    "modelName": "moving_target_tracker_model",
+    "name": "targetTracker0",
+    "outputVisibility": 3,
+    "patternType": 0,
+    "physicsEnabled": false,
+    "shouldRecognize": false,
+    "smallerArcEndX": 512,
+    "smallerArcEndY": 512,
+    "smallerRadius": 0.10000000149011612,
+    "tags": [],
+    "targetWidth": 0.30000001192092896,
+    "transform": {
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "sx": 1,
+      "sy": 1,
+      "sz": 1,
+      "x": 0,
+      "y": 0,
+      "z": -1
+    },
+    "upgradedFromFixed": false,
+    "width": 0.10000000149011612
+  },
+  "Hand Tracker": {
+    "animationMask": {
+      "position": false,
+      "rotation": false,
+      "scale": false
+    },
+    "cameraVisibility": 3,
+    "hidden": false,
+    "modelName": "handtracker",
+    "name": "handTracker0",
+    "outputVisibility": 3,
+    "physicsEnabled": false,
+    "tags": [],
+    "transform": {
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "sx": 1,
+      "sy": 1,
+      "sz": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0
+    }
+  }
+}

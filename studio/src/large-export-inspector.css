@@ -1,0 +1,6 @@
+.large-export-inspector{width:min(660px,92vw);max-height:85vh;box-sizing:border-box;background:#353535;color:#eee;border:1px solid #666;padding:16px;font:inherit}
+.large-export-inspector[open]{display:flex;flex-direction:column;gap:12px}
+.large-export-inspector h2,.large-export-inspector>p{margin:0}
+.large-export-inspector h2{font-size:1.1em;overflow-wrap:anywhere}
+.large-export-content{overflow:auto;min-height:0}
+.large-export-inspector footer{display:flex;justify-content:flex-end}

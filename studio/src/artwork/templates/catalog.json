@@ -1,0 +1,93 @@
+[
+  {
+    "id": "3danimatedposter",
+    "title": "3D Animated Poster",
+    "filename": "3DAnimatedPoster.arprojpkg",
+    "description": "Bring a poster to life with target tracking.",
+    "sha256": "4ecde6c5b76e021ae9190b15878d917be55a2ecf1d84fff8026e88f0e5043cd8"
+  },
+  {
+    "id": "background",
+    "title": "Background",
+    "filename": "Background.arprojpkg",
+    "description": "Change the background with segmentation.",
+    "sha256": "bc0fee944f6874a1f791833b74e1076a714d6912f1098c65dd3e3425e7be1cbc"
+  },
+  {
+    "id": "worldobject",
+    "title": "World Object",
+    "filename": "WorldObject.arprojpkg",
+    "description": "Put a 3D object in the real world with plane tracking.",
+    "sha256": "e42b5439aa2db1d97a337e7281de433a2d54d533094074f002fc68cefa50d1a7"
+  },
+  {
+    "id": "facedecoration",
+    "title": "Face Decoration",
+    "filename": "FaceDecoration.arprojpkg",
+    "description": "Build a look with 3D objects and occluders.",
+    "sha256": "caf66a12c13f275d821a7e0cdbb699d6e983272ff0199e7c8f0ad1e9fae677e3"
+  },
+  {
+    "id": "colorfilter",
+    "title": "Color Filter",
+    "filename": "ColorFilter.arprojpkg",
+    "description": "Make a color filter with a canvas and blocks.",
+    "sha256": "97417f3792c6b877b22cc42552e8c6b54dcc9469f42b610a680a9842e6f1333b"
+  },
+  {
+    "id": "facemask",
+    "title": "Face Mask",
+    "filename": "FaceMask.arprojpkg",
+    "description": "Create a mask with a face tracker and face mesh.",
+    "sha256": "b75cf776eff39b83a316c2c31b571ef83555899756ff3ce977eaffab814cb3e7"
+  },
+  {
+    "id": "makeup",
+    "title": "Makeup",
+    "filename": "Makeup.arprojpkg",
+    "description": "Create a makeup look with a face tracker and blocks.",
+    "sha256": "123f446ca8dbb7950eb55d52209cda242cc4cedd8ac29d5df135cbb631da7010"
+  },
+  {
+    "id": "objectreveal",
+    "title": "Object Reveal",
+    "filename": "ObjectReveal.arprojpkg",
+    "description": "Make an object appear with screen interactions.",
+    "sha256": "8e3b9832fda95c52cba4a9e40cd911dbc4e3759751518c9f3efdf7ef6cc8adcb"
+  },
+  {
+    "id": "neckdecoration",
+    "title": "Neck Decoration",
+    "filename": "NeckDecoration.arprojpkg",
+    "description": "Build a look with 3D objects and occluders.",
+    "sha256": "89ebee83c526b379e1e17df544d3531ec37fd3330bfe55e451faac405e961fe3"
+  },
+  {
+    "id": "headdecoration",
+    "title": "Head Decoration",
+    "filename": "HeadDecoration.arprojpkg",
+    "description": "Build a look with 3D objects and occluders.",
+    "sha256": "55172f4e1a8ac1687d7ff393e81af6f18e44d7db51b7a3ae0564bd7b08c18a47"
+  },
+  {
+    "id": "2dstickers",
+    "title": "2D Stickers",
+    "filename": "2DStickers.arprojpkg",
+    "description": "Place stickers in the real world with plane tracking.",
+    "sha256": "13498a8b2ae06155b3b5c8b5625fd84efed3c6c4f02f76b557b63574e2774ccf"
+  },
+  {
+    "id": "3dstickers",
+    "title": "3D Stickers",
+    "filename": "3DStickers.arprojpkg",
+    "description": "Place stickers in the real world with plane tracking.",
+    "sha256": "3be3aa878a20edb7d0e2fb7c0c9dba01d2d8c8b441f0bcee1328b53ffa8a0db6"
+  },
+  {
+    "id": "eyecolor",
+    "title": "Eye Color",
+    "filename": "EyeColor.arprojpkg",
+    "description": "Change eye color with iris tracking and blocks.",
+    "sha256": "639378e1054fc4325efa9f9cf90c9b2b43ed88e34c3c2a118ab5a71c1726d6da"
+  }
+]

@@ -1,0 +1,5 @@
+.template-step-target {outline:2px solid #5e9dff;outline-offset:-2px;}
+#template-step {position:fixed;z-index:30;box-sizing:border-box;max-width:min(260px,80vw);padding:9px 12px;
+  font:inherit;font-size:12px;line-height:1.4;white-space:pre-line;pointer-events:none;color:#fff;
+  background:#303337;border:1px solid #858a90;border-radius:4px;box-shadow:0 3px 10px #0006;}
+#template-step[hidden] {display:none;}

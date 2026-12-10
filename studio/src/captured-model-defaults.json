@@ -1,0 +1,234 @@
+{
+  "collection": {
+    "applicationData": null,
+    "excludeDuringExport": true,
+    "excludeFromPackage": false,
+    "importIssues": {},
+    "isExternalAsset": true,
+    "modelName": "asset_collection_model",
+    "wasAutoResized": false
+  },
+  "master": {
+    "animationMask": {
+      "position": false,
+      "rotation": false,
+      "scale": false
+    },
+    "cameraVisibility": 3,
+    "globalScaleFactor": 1,
+    "hidden": false,
+    "modelName": "master3_d_object_model",
+    "outputVisibility": 3,
+    "physicsEnabled": false,
+    "tags": [],
+    "transform": {
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "sx": 1,
+      "sy": 1,
+      "sz": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0
+    }
+  },
+  "mesh": {
+    "animationMask": {
+      "position": false,
+      "rotation": false,
+      "scale": false
+    },
+    "cameraVisibility": 3,
+    "castShadow": false,
+    "hidden": false,
+    "modelName": "mesh",
+    "outputVisibility": 3,
+    "physicsEnabled": false,
+    "receiveShadow": false,
+    "renderPass": 2,
+    "tags": [],
+    "transform": {
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "sx": 1,
+      "sy": 1,
+      "sz": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "useEmbeddedBlendshapes": false
+  },
+  "prefab": {
+    "excludeDuringExport": false,
+    "excludeFromPackage": false,
+    "isExternalAsset": false,
+    "modelName": "gltf"
+  },
+  "surface": {
+    "isMaterialIdentifierEnabled": true,
+    "modelName": "surface",
+    "surfaceGroupIdentifier": ""
+  },
+  "phong": {
+    "alphaTestEnabled": false,
+    "alphaTestThreshold": 0,
+    "blendMode": 4,
+    "colorEncoding": 0,
+    "cullMode": 0,
+    "diffuseFactor": 4284900966,
+    "diffuseTextureTransform": {
+      "offsetU": 0,
+      "offsetV": 0,
+      "rotation": 0,
+      "scaleU": 1,
+      "scaleV": 1
+    },
+    "doubleSided": false,
+    "emissiveEnabled": false,
+    "emissiveFactor": 4278190080,
+    "emissiveTextureTransform": {
+      "offsetU": 0,
+      "offsetV": 0,
+      "rotation": 0,
+      "scaleU": 1,
+      "scaleV": 1
+    },
+    "importIssues": {},
+    "invertMultiply": false,
+    "isDiffuseTextureIdentifierEnabled": false,
+    "isEmissiveTextureIdentifierEnabled": false,
+    "isMultiplyTextureIdentifierEnabled": false,
+    "isNormalTextureIdentifierEnabled": false,
+    "isReflectiveTextureIdentifierEnabled": false,
+    "isSpecularTextureIdentifierEnabled": false,
+    "lightingEnabled": false,
+    "modelName": "dependent_material_model",
+    "multiplyMode": 2,
+    "multiplyTextureTransform": {
+      "offsetU": 0,
+      "offsetV": 0,
+      "rotation": 0,
+      "scaleU": 1,
+      "scaleV": 1
+    },
+    "normalTextureScale": 1,
+    "normalTextureTransform": {
+      "offsetU": 0,
+      "offsetV": 0,
+      "rotation": 0,
+      "scaleU": 1,
+      "scaleV": 1
+    },
+    "readDepth": true,
+    "reflectiveTextureTransform": {
+      "offsetU": 0,
+      "offsetV": 0,
+      "rotation": 0,
+      "scaleU": 1,
+      "scaleV": 1
+    },
+    "shininessFactor": 1,
+    "specularTextureTransform": {
+      "offsetU": 0,
+      "offsetV": 0,
+      "rotation": 0,
+      "scaleU": 1,
+      "scaleV": 1
+    },
+    "transparency": 1,
+    "writeDepth": true,
+    "writesToColorBufferAlpha": true,
+    "writesToColorBufferBlue": true,
+    "writesToColorBufferGreen": true,
+    "writesToColorBufferRed": true
+  },
+  "pbr": {
+    "alphaTestEnabled": false,
+    "alphaTestThreshold": 0,
+    "baseColorFactor": 4294967295,
+    "baseColorTextureTransform": {
+      "offsetU": 0,
+      "offsetV": 0,
+      "rotation": 0,
+      "scaleU": 1,
+      "scaleV": 1
+    },
+    "blendMode": 4,
+    "colorEncoding": 1,
+    "cullMode": 0,
+    "diffuseEnvironmentTextureTransform": {
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0
+    },
+    "diffuseTextureTransform": {
+      "offsetU": 0,
+      "offsetV": 0,
+      "rotation": 0,
+      "scaleU": 1,
+      "scaleV": 1
+    },
+    "doubleSided": true,
+    "emissiveEnabled": false,
+    "emissiveFactor": 4278190080,
+    "emissiveTextureTransform": {
+      "offsetU": 0,
+      "offsetV": 0,
+      "rotation": 0,
+      "scaleU": 1,
+      "scaleV": 1
+    },
+    "environmentEnabled": false,
+    "importIssues": {},
+    "isBaseColorTextureIdentifierEnabled": false,
+    "isDiffuseEnvironmentTextureIdentifierEnabled": false,
+    "isDiffuseTextureIdentifierEnabled": false,
+    "isEmissiveTextureIdentifierEnabled": false,
+    "isMetallicRoughnessTextureIdentifierEnabled": false,
+    "isNormalTextureIdentifierEnabled": false,
+    "isOcclusionTextureIdentifierEnabled": false,
+    "isSpecularEnvironmentTextureIdentifierEnabled": false,
+    "metallicFactor": 0,
+    "metallicRoughnessTextureTransform": {
+      "offsetU": 0,
+      "offsetV": 0,
+      "rotation": 0,
+      "scaleU": 1,
+      "scaleV": 1
+    },
+    "modelName": "dependent_metallic_roughness_p_b_r_material_model",
+    "normalTextureScale": 1,
+    "normalTextureTransform": {
+      "offsetU": 0,
+      "offsetV": 0,
+      "rotation": 0,
+      "scaleU": 1,
+      "scaleV": 1
+    },
+    "occlusionStrength": 0,
+    "occlusionTextureTransform": {
+      "offsetU": 0,
+      "offsetV": 0,
+      "rotation": 0,
+      "scaleU": 1,
+      "scaleV": 1
+    },
+    "readDepth": true,
+    "roughnessFactor": 0.9140523076057434,
+    "specularEnvironmentTextureTransform": {
+      "rotationX": 0,
+      "rotationY": 0,
+      "rotationZ": 0
+    },
+    "transparency": 1,
+    "vertexColorEnabled": true,
+    "writeDepth": true,
+    "writesToColorBufferAlpha": true,
+    "writesToColorBufferBlue": true,
+    "writesToColorBufferGreen": true,
+    "writesToColorBufferRed": true
+  }
+}

@@ -1,0 +1,9 @@
+.two-d-transform-row { display:grid;grid-template-columns:minmax(48px,33.33%) minmax(0,1fr);align-items:start;padding:3px 0; }
+.two-d-transform-fields { min-width:0; }
+.two-d-transform-choice { display:flex;gap:4px; }
+.two-d-transform-choice>* { min-width:0;flex:1; }
+.two-d-transform-choice input { width:100%;box-sizing:border-box; }
+.two-d-transform-fields .scene-axis-values { grid-template-columns:repeat(auto-fit,minmax(32px,1fr));margin-top:4px; }
+.two-d-transform-fields [hidden] { display:none; }
+.two-d-transform-choice label { position:relative; }
+.two-d-transform-choice label span { position:absolute;right:4px;top:2px;color:#aaa;pointer-events:none; }

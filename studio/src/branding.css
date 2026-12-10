@@ -1,0 +1,21 @@
+.brand-logo {
+  display: block;
+  flex: 0 0 56px;
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  border-radius: 9px;
+  background: #fff;
+}
+
+@media (max-width: 850px) {
+  .brand-logo {
+    flex-basis: 44px;
+    width: 44px;
+    height: 44px;
+  }
+}
+
+.studio-welcome-brand { display:flex;align-items:center;gap:8px }
+.studio-welcome-brand img {width:48px;height:48px;object-fit:contain;border-radius:8px}
+.studio-welcome-brand-copy {display:grid;align-content:center}

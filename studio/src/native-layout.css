@@ -1,0 +1,6 @@
+.layout-segments,.layout-padding-mode,.layout-size {display:flex;align-items:center;gap:2px;min-width:0;}
+.layout-segments button {display:grid;place-items:center;min-width:0;flex:1;height:22px;padding:2px;border:1px solid #343434;background:#494949;}
+.layout-segments [aria-pressed=true] {background:#0097f4;}
+.layout-segments img {width:16px;height:16px;object-fit:contain;}
+.layout-padding-mode :is(input,select),.layout-size input {min-width:0;flex:1;width:0;}
+.layout-padding-mode [hidden],.source-inspector-section > [hidden] {display:none;}

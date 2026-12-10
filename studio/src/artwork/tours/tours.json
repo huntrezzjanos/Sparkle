@@ -1,0 +1,245 @@
+{
+  "welcome": {
+    "filename": "welcome-tour.arprojpkg",
+    "sha256": "6e423e6fbf5cd420ef16ff5d7e6ed783b6ce3639ea40c240f789f377d4af754e",
+    "intro": {
+      "header": "Welcome to Meta Spark!",
+      "title": "Learn Your Way Around Meta Spark Studio",
+      "description": "Explore the interface in this 5-minute tour. We'll also show you an effect and teach you the basics of how it was built.",
+      "asset": "assets/welcome-tour-default-intro-background"
+    },
+    "steps": [
+      {
+        "identifier": "viewport",
+        "title": "Work with your effect in the Viewport",
+        "description": "This is the Viewport, where you can see and build your effect."
+      },
+      {
+        "identifier": "simulator_primary",
+        "title": "Preview your effect in the Simulator",
+        "description": "The Simulator represents a screen. Use it to preview how your effect will look on a device."
+      },
+      {
+        "identifier": "camera_controls",
+        "title": "Change the Simulator video with the video controls",
+        "description": "A video automatically starts playing when you create a project. Use the controls to pause or replay it, or to change the person in the video."
+      },
+      {
+        "identifier": "scene_panel",
+        "title": "Add objects to the Scene panel to start building your effect",
+        "description": "Objects, like face trackers and particle systems, are the building blocks of your effect. Add them to the Scene panel to get started. Later, you can customize the way they look and behave."
+      },
+      {
+        "identifier": "assets_panel_primary",
+        "title": "Add assets to your effect to bring your vision to life",
+        "description": "Assets, like materials and textures, add detail to your effect. Organize them here, in the Assets panel."
+      },
+      {
+        "identifier": "library_button",
+        "title": "Easily build an effect with ready-made assets from the AR Library",
+        "description": "Choose from hundreds of assets, like 3D objects and audio files, made by Meta Spark Studio and Sketchfab."
+      },
+      {
+        "identifier": "inspector_primary",
+        "title": "Change the way objects and assets behave in the Inspector",
+        "description": "Properties are settings that change the way objects and assets behave. Adjust them in the Inspector to continue customizing your effect.",
+        "selection_identifier": "point_light_source_model:7733-3f3575da-aa4e-4a24-9c3b-c08d83521823"
+      },
+      {
+        "identifier": "mirror_button",
+        "title": "Test your effect in the real world",
+        "description": "There are two ways to test your effect:<br><br>1. Send a test file to the Facebook or Instagram app.<br>2. Download the <u><a href=\"https://spark.meta.com/learn/downloads/\">Meta Spark Player app</a></u>."
+      },
+      {
+        "identifier": "upload_button",
+        "title": "Upload your effect to Meta Spark Hub to start the publishing process",
+        "description": "Before uploading, your effect will be checked to make sure it meets size and capability requirements for the platform you're publishing to."
+      },
+      {
+        "identifier": "help_button_primary",
+        "title": "Use documentation to find answers to your questions and to learn more",
+        "description": "Choose from a list of recommended resources or use the search bar to find what you\u2019re looking for.",
+        "secondary": "You can access the tour again from the Help menu. You can also report bugs, share feedback and more."
+      }
+    ],
+    "recap": {
+      "title": "Great work! Now you know how to:",
+      "items": [
+        {
+          "title": "Navigate the interface",
+          "learn_more_url": "https://spark.meta.com/learn/quick-start/introduction-to-meta-spark-studio/?utm_source=product&utm_medium=learn&utm_campaign=welcome_tour&utm_offering=spark-ar&utm_product=spark-ar"
+        },
+        {
+          "title": "Preview your effect in the Simulator",
+          "learn_more_url": "https://spark.meta.com/learn/articles/fundamentals/the-simulator/?utm_source=product&utm_medium=learn&utm_campaign=welcome_tour&utm_offering=spark-ar&utm_product=spark-ar"
+        },
+        {
+          "title": "Manage objects and assets",
+          "learn_more_url": "https://spark.meta.com/learn/articles/fundamentals/adding-objects-and-assets/?utm_source=product&utm_medium=learn&utm_campaign=welcome_tour&utm_offering=spark-ar&utm_product=spark-ar"
+        },
+        {
+          "title": "Test your effect",
+          "learn_more_url": "https://spark.meta.com/learn/tutorials/previewing-and-testing/?utm_source=product&utm_medium=learn&utm_campaign=welcome_tour&utm_offering=spark-ar&utm_product=spark-ar"
+        },
+        {
+          "title": "Export and publish your effect",
+          "learn_more_url": "https://spark.meta.com/learn/publishing/publishing-your-spark-ar-effect/?utm_source=product&utm_medium=learn&utm_campaign=welcome_tour&utm_offering=spark-ar&utm_product=spark-ar"
+        }
+      ]
+    },
+    "outros": [
+      {
+        "header": "Next Steps",
+        "title": "Make an Effect With a Template",
+        "description": "Quickly change the way a template looks to make it your own. It\u2019s an easy way to start building effects.",
+        "asset": "assets/welcome-tour-templates-outro-background"
+      }
+    ]
+  },
+  "video-calling": {
+    "filename": "video-calling-tour.arprojpkg",
+    "sha256": "1c9d9ca1fb6cf1e88bdd561cf6b5a6041dcb28d93c42ee8c241e42fb4a0aed04",
+    "intro": {
+      "header": "Welcome to video calling!",
+      "title": "Take a quick tour of the video calling features",
+      "description": "Get started with video calling effects in this 2-minute tour. We\u2019ll show you an effect and teach you the basics so you can build your own.",
+      "asset": "assets/video-calling-tour-default-intro-background"
+    },
+    "steps": [
+      {
+        "identifier": "simulator_primary",
+        "title": "Preview your effect in the Simulator",
+        "description": "The Simulator shows how your effect looks on one person, from 2 perspectives:<br><ul><li>User - the person who starts the effect</li><li>Participant - the other person on the call</li></ul>"
+      },
+      {
+        "identifier": "simulator_dropdown",
+        "title": "See the effect from the participant\u2019s perspective",
+        "description": "Switch between views to see how the effect looks on the user from the participant\u2019s perspective."
+      },
+      {
+        "identifier": "inspector_row_enable_for",
+        "title": "Choose what to show each person",
+        "description": "Select whether objects are visible to the user, participants or both. For example, if you want one person to see an object that the other can\u2019t.",
+        "image": "assets/video-calling-simulator-preview",
+        "selection_identifier": "plane:76615-b9cb047c-aeb0-4951-bb47-5e7931b8b553"
+      },
+      {
+        "identifier": "inspector_row_flip_object",
+        "title": "Make sure objects are the right way round",
+        "description": "The participant view is flipped, so objects (such as text) will appear backwards. <br><br>To fix this, make sure objects that you want the participant to see are rotated 180\u00b0 on the Y axis.",
+        "selection_identifier": "plane:76615-b9cb047c-aeb0-4951-bb47-5e7931b8b553"
+      },
+      {
+        "identifier": "mirror_popup",
+        "title": "See how the effect looks on a group",
+        "description": "Use Meta Spark Player for Desktop to see the effect on multiple participants in a simulated group call. You can add your own participant videos to test different interactions."
+      }
+    ],
+    "recap": {
+      "title": "Great work! Now you know how to:",
+      "items": [
+        {
+          "title": "Preview video calling effects in the Simulator",
+          "learn_more_url": "https://spark.meta.com/learn/articles/fundamentals/the-simulator/"
+        },
+        {
+          "title": "See how the effect looks for different participants",
+          "learn_more_url": "https://spark.meta.com/learn/articles/fundamentals/the-simulator#seeing-how-your-effect-looks-from-different-perspectives/"
+        },
+        {
+          "title": "Select what objects each participant can see",
+          "learn_more_url": "https://spark.meta.com/learn/articles/video-calling-effects/different-visuals-for-caller-and-participants/"
+        },
+        {
+          "title": "Set objects to be the right way round",
+          "learn_more_url": "https://spark.meta.com/learn/articles/video-calling-effects/different-visuals-for-caller-and-participants#correcting-a-mirrored-video-feed-for-call-participants/"
+        },
+        {
+          "title": "Test the effect on a group",
+          "learn_more_url": "https://spark.meta.com/learn/articles/video-calling-effects/mirroring-effects-to-desktop-player#grid-view/"
+        }
+      ]
+    },
+    "outros": [],
+    "nextTour": "multipeer",
+    "nextTourTitle": "Multipeer and participant capabilities walk-through"
+  },
+  "multipeer": {
+    "filename": "multipeer-tour.arprojpkg",
+    "sha256": "827e53f29379a6b954bda09dd46b2745b815cbed083dc9338ae0974c69bc15f2",
+    "intro": {
+      "header": "Multipeer and participant capabilities walk-through",
+      "title": "Take a walk-through of the multipeer and participant capabilities",
+      "description": "In this 5-minute walk-through, you\u2019ll learn to use patches and scripting to build an interactive effect for a group of people on a video call.",
+      "asset": "assets/multi-peer-default-intro-background"
+    },
+    "steps": [
+      {
+        "identifier": "patch_insert_picker",
+        "title": "Start building an effect using patches",
+        "description": "The Multipeer patches let you build interactive effects that are applied to a group on a video call. "
+      },
+      {
+        "identifier": "patch_insert_picker_Multipeer_Multipeer Send",
+        "title": "Create interactivity between different instances of the effect",
+        "description": "The effect is run as a separate instance on each person\u2019s device. Use the patches to send data between these instances. This data is sent as a message with a specified topic and channel. "
+      },
+      {
+        "identifier": "patch_insert_picker_Multipeer_Multipeer Receive",
+        "title": "Example",
+        "description": "You could send a pulse signal when a participant taps the screen and use this to change the background color in the effect instances for the other participants. "
+      },
+      {
+        "identifier": "patch_insert_picker_Video Call Participants",
+        "title": "Track activity on the call",
+        "description": "Use the Participant patches to get information about the participants, like their ID and activity status. "
+      },
+      {
+        "identifier": "assets_panel_primary",
+        "title": "Use scripting to build an effect",
+        "description": "You can use the MultipeerModule API to script the effect. "
+      },
+      {
+        "identifier": "workspace_multipeer",
+        "title": "Debug the effect",
+        "description": "Use the multipeer debugging tool to check the effect is working. <br><br> You can also do this in the <a href='https://sparkar.facebook.com/ar-studio/learn/scripting/vs-code-extension'>Meta Spark Extension for Visual Studio Code.</a>"
+      },
+      {
+        "identifier": "multipeer_panel",
+        "title": "Check messages are sending correctly",
+        "description": "You can compose test messages as JSON objects. Messages sent and received via the Multipeer API will appear in the left-hand panel. "
+      },
+      {
+        "identifier": "mirror_popup",
+        "title": "See the effect on a group",
+        "description": "Preview the effect with multiple participants on a simulated group call in Meta Spark Player for Desktop. <br><br> These participants\u2019 effect instances will appear in the multipeer debugging tool so you can test sending messages to and from them."
+      }
+    ],
+    "recap": {
+      "title": "Great work! Now you know how to:",
+      "items": [
+        {
+          "title": "Use the Multipeer patches to build a group effect",
+          "learn_more_url": "https://spark.meta.com/learn/articles/video-calling-effects/multipeer-patches/"
+        },
+        {
+          "title": "Use the MultipeerModule to script a group effect",
+          "learn_more_url": "https://spark.meta.com/learn/articles/video-calling-effects/scripting-your-first-multipeer-effect/"
+        },
+        {
+          "title": "Use the Participant patches to track activity",
+          "learn_more_url": "https://spark.meta.com/learn/patch-editor/utility-patches/participant-patches#methods"
+        },
+        {
+          "title": "Debug a group effect",
+          "learn_more_url": "https://spark.meta.com/learn/articles/video-calling-effects/multipeer-debugging/"
+        },
+        {
+          "title": "Test a group effect with multiple participants",
+          "learn_more_url": "https://spark.meta.com/learn/articles/video-calling-effects/multipeer-debugging#preview-group-effects-with-sparkar-player-for-desktop/"
+        }
+      ]
+    },
+    "outros": []
+  }
+}

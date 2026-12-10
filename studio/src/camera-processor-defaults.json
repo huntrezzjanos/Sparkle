@@ -1,0 +1,126 @@
+{
+  "models": {
+    "@id0@": "personSegmentationTexture",
+    "@id1@": "render_pass_texture_model",
+    "@id2@": "render_pass_texture_model",
+    "@id3@": "render_pass_texture_model",
+    "@id4@": "defaultMaterial",
+    "@id5@": "defaultMaterial",
+    "@id6@": "layer",
+    "@id7@": "shader_code_asset_model",
+    "@id8@": "shader_interface_model",
+    "@id9@": "shaderInputPorts",
+    "@id10@": "shader_input_port_model",
+    "@id11@": "shader_input_port_model",
+    "@id12@": "shaderOutputPorts",
+    "@id13@": "shader_output_port_model",
+    "@id14@": "shader_code_asset_model",
+    "@id15@": "shader_interface_model",
+    "@id16@": "shaderInputPorts",
+    "@id17@": "shader_input_port_model",
+    "@id18@": "shaderOutputPorts",
+    "@id19@": "shader_output_port_model",
+    "@id20@": "shader_code_asset_model",
+    "@id21@": "shader_interface_model",
+    "@id22@": "shaderInputPorts",
+    "@id23@": "shader_input_port_model",
+    "@id24@": "shader_input_port_model",
+    "@id25@": "shaderOutputPorts",
+    "@id26@": "shader_output_port_model",
+    "@id27@": "composition_model",
+    "@id28@": "rectangle_model",
+    "@id29@": "rectangle_model",
+    "@id30@": "patch_group_model",
+    "@id31@": "port_forwarding_patch_model",
+    "@id32@": "port_forwarding_patch_model",
+    "@id33@": "port_forwarding_patch_model",
+    "@id34@": "port_forwarding_patch_model",
+    "@id35@": "producer_patch_model",
+    "@id36@": "shader_code_patch_model",
+    "@id37@": "shader_code_patch_model",
+    "@id38@": "shader_code_patch_model",
+    "@id39@": "template_patch_model",
+    "@id40@": "template_patch_model",
+    "@id41@": "template_patch_model",
+    "@id42@": "patch_connection_model",
+    "@id43@": "patch_connection_model",
+    "@id44@": "patch_connection_model",
+    "@id45@": "patch_connection_model",
+    "@id46@": "patch_connection_model",
+    "@id47@": "patch_connection_model",
+    "@id48@": "patch_connection_model",
+    "@id49@": "patch_connection_model",
+    "@id50@": "patch_connection_model",
+    "@id51@": "patch_connection_model",
+    "@id52@": "patch_input_port_model",
+    "@id53@": "patch_input_port_model",
+    "@id54@": "patch_input_port_model",
+    "@id55@": "patch_output_port_model"
+  },
+  "shaders": [
+    {
+      "row": "{\"assetDataHash\":\"1110ecf16ab1f7aac291da5f44365c7e\",\"assetLocator\":\"shaders/threshold.sca\",\"builtinDeps\":[\"texture2d\",\"textureEnv\"],\"children\":[{\"children\":[{\"children\":[{\"defaultValue\":{\"type\":0,\"value\":0},\"description\":\"\",\"identifier\":\"@id10@\",\"modelName\":\"shader_input_port_model\",\"name\":\"InputImage\",\"valueType\":18},{\"defaultValue\":{\"type\":0,\"value\":0},\"description\":\"\",\"identifier\":\"@id11@\",\"modelName\":\"shader_input_port_model\",\"name\":\"EdgeSoftness\",\"valueType\":0}],\"identifier\":\"@id9@\",\"modelName\":\"shaderInputPorts\"},{\"children\":[{\"description\":\"\",\"identifier\":\"@id13@\",\"modelName\":\"shader_output_port_model\",\"name\":\"return\",\"valueType\":15}],\"identifier\":\"@id12@\",\"modelName\":\"shaderOutputPorts\"}],\"description\":\"\",\"functionName\":\"user::main\",\"identifier\":\"@id8@\",\"linkageName\":\"sparkShaderCode13816020638160402726\",\"modelName\":\"shader_interface_model\"}],\"excludeDuringExport\":false,\"excludeFromPackage\":false,\"externalDeps\":[],\"identifier\":\"@id7@\",\"isExternalAsset\":true,\"modelName\":\"shader_code_asset_model\",\"moduleName\":\"sparkShaderCode13816020638160402726\",\"name\":\"threshold\",\"wordsHash\":5486312225307019571}",
+      "source": "vec4  applySmoothing(std::Texture2d tex, float edgeSoftness, vec2 uv) {\n  float initialThresholdLow = 0.5 - edgeSoftness / 2.0;\n  float initialThresholdHigh =  0.5 + edgeSoftness / 2.0;\n  float a = smoothstep(initialThresholdLow, initialThresholdHigh, tex.sample(uv).a);\n  return vec4(a);\n}\n\nfunction<vec4(vec2)> main(std::Texture2d InputImage, float EdgeSoftness ) {\n  return [](vec2 uv) {\n    return applySmoothing(InputImage, EdgeSoftness, fragment(uv));\n  };\n}\n"
+    },
+    {
+      "row": "{\"assetDataHash\":\"cf986b04d0b798a8d2d0411d1f57573f\",\"assetLocator\":\"shaders/erode.sca\",\"builtinDeps\":[\"texture2d\",\"textureEnv\"],\"children\":[{\"children\":[{\"children\":[{\"defaultValue\":{\"type\":0,\"value\":0},\"description\":\"\",\"identifier\":\"@id17@\",\"modelName\":\"shader_input_port_model\",\"name\":\"InputImage\",\"valueType\":18}],\"identifier\":\"@id16@\",\"modelName\":\"shaderInputPorts\"},{\"children\":[{\"description\":\"\",\"identifier\":\"@id19@\",\"modelName\":\"shader_output_port_model\",\"name\":\"return\",\"valueType\":15}],\"identifier\":\"@id18@\",\"modelName\":\"shaderOutputPorts\"}],\"description\":\"\",\"functionName\":\"user::main\",\"identifier\":\"@id15@\",\"linkageName\":\"sparkShaderCode17313795139998820375\",\"modelName\":\"shader_interface_model\"}],\"excludeDuringExport\":false,\"excludeFromPackage\":false,\"externalDeps\":[],\"identifier\":\"@id14@\",\"isExternalAsset\":true,\"modelName\":\"shader_code_asset_model\",\"moduleName\":\"sparkShaderCode17313795139998820375\",\"name\":\"erode\",\"wordsHash\":5321699389652712512}",
+      "source": "float erode(std::Texture2d tex, vec2 uv) {\n  vec2 d =  1.74 / (tex.size * 0.5);\n  float c = 1.0;\n  for (int x = -1; x <= 1; ++x) {\n    for (int y = -1; y <= 1; ++y) {\n      vec2 st = uv + d * vec2(float(x), float(y));\n      float v = tex.sample(st).r;\n      c = min(c, v);\n    }\n  }\n  return c;\n}\n\nfunction<vec4(vec2)> main(std::Texture2d InputImage) {\n  return [](vec2 uv) {\n    float a = erode(InputImage, fragment(uv));\n    return vec4(a);\n  };\n}\n"
+    },
+    {
+      "row": "{\"assetDataHash\":\"66e1cb41f94258cdd1e0a342e826d8b0\",\"assetLocator\":\"shaders/dilate.sca\",\"builtinDeps\":[\"texture2d\",\"textureEnv\"],\"children\":[{\"children\":[{\"children\":[{\"defaultValue\":{\"type\":0,\"value\":0},\"description\":\"\",\"identifier\":\"@id23@\",\"modelName\":\"shader_input_port_model\",\"name\":\"InputImage\",\"valueType\":18},{\"defaultValue\":{\"type\":0,\"value\":0},\"description\":\"\",\"identifier\":\"@id24@\",\"modelName\":\"shader_input_port_model\",\"name\":\"DilationKernelWidth\",\"valueType\":0}],\"identifier\":\"@id22@\",\"modelName\":\"shaderInputPorts\"},{\"children\":[{\"description\":\"\",\"identifier\":\"@id26@\",\"modelName\":\"shader_output_port_model\",\"name\":\"return\",\"valueType\":15}],\"identifier\":\"@id25@\",\"modelName\":\"shaderOutputPorts\"}],\"description\":\"\",\"functionName\":\"user::main\",\"identifier\":\"@id21@\",\"linkageName\":\"sparkShaderCode15858744812859995741\",\"modelName\":\"shader_interface_model\"}],\"excludeDuringExport\":false,\"excludeFromPackage\":false,\"externalDeps\":[],\"identifier\":\"@id20@\",\"isExternalAsset\":true,\"modelName\":\"shader_code_asset_model\",\"moduleName\":\"sparkShaderCode15858744812859995741\",\"name\":\"dilate\",\"wordsHash\":8994943670310956723}",
+      "source": "float dilate(std::Texture2d tex, float kernelWidth, vec2 uv) {\n  vec2 d = kernelWidth / (tex.size * 0.5);\n  float c = 0.0;\n  for (int x = -1; x <= 1; ++x) {\n    for (int y = -1; y <= 1; ++y) {\n      vec2 st = uv  + d * vec2(float(x), float(y));\n      float v = tex.sample(st).r;\n      c = max(c, v);\n    }\n  }\n  return c;\n}\n\nfunction<vec4(vec2)> main(std::Texture2d InputImage, float DilationKernelWidth ) {\n  return [](vec2 uv) {\n    float a = dilate(InputImage, DilationKernelWidth, fragment(uv));\n    return vec4(a);\n  };\n}\n"
+    }
+  ],
+  "rootPatches": [
+    "@id30@",
+    "@id35@"
+  ],
+  "textures": [
+    "{\"dilationKernelWidth\":1.8,\"edgeSoftness\":1,\"identifier\":\"@id0@\",\"modelName\":\"personSegmentationTexture\",\"modelType\":0,\"name\":\"segmentationMaskTexture0\"}",
+    "{\"identifier\":\"@id1@\",\"isPatchManaged\":true,\"location\":0,\"modelName\":\"render_pass_texture_model\",\"name\":\"Threshold Texture\",\"renderPassPatchV2\":\"@id39@\",\"sourceSceneObjectIdentifier\":\"@id39@\"}",
+    "{\"identifier\":\"@id2@\",\"isPatchManaged\":true,\"location\":0,\"modelName\":\"render_pass_texture_model\",\"name\":\"Erode Texture\",\"renderPassPatchV2\":\"@id40@\",\"sourceSceneObjectIdentifier\":\"@id40@\"}",
+    "{\"identifier\":\"@id3@\",\"isPatchManaged\":true,\"location\":0,\"modelName\":\"render_pass_texture_model\",\"name\":\"Segmentation Mask Texture\",\"renderPassPatchV2\":\"@id41@\",\"sourceSceneObjectIdentifier\":\"@id41@\"}"
+  ],
+  "materials": [
+    "{\"alphaTestEnabled\":false,\"alphaTestThreshold\":0,\"blendMode\":5,\"colorEncoding\":0,\"cullMode\":0,\"diffuseFactor\":4278229247,\"diffuseTextureTransform\":{\"offsetU\":0,\"offsetV\":0,\"rotation\":0,\"scaleU\":1,\"scaleV\":1},\"doubleSided\":false,\"emissiveEnabled\":false,\"emissiveFactor\":4278190080,\"emissiveTextureTransform\":{\"offsetU\":0,\"offsetV\":0,\"rotation\":0,\"scaleU\":1,\"scaleV\":1},\"identifier\":\"@id4@\",\"importIssues\":{},\"invertMultiply\":false,\"isDiffuseTextureIdentifierEnabled\":false,\"isEmissiveTextureIdentifierEnabled\":false,\"isMultiplyTextureIdentifierEnabled\":false,\"isNormalTextureIdentifierEnabled\":false,\"isReflectiveTextureIdentifierEnabled\":false,\"isSpecularTextureIdentifierEnabled\":false,\"lightingEnabled\":false,\"modelName\":\"defaultMaterial\",\"multiplyMode\":2,\"multiplyTextureTransform\":{\"offsetU\":0,\"offsetV\":0,\"rotation\":0,\"scaleU\":1,\"scaleV\":1},\"name\":\"background_mat\",\"normalTextureScale\":1,\"normalTextureTransform\":{\"offsetU\":0,\"offsetV\":0,\"rotation\":0,\"scaleU\":1,\"scaleV\":1},\"readDepth\":true,\"reflectiveTextureTransform\":{\"offsetU\":0,\"offsetV\":0,\"rotation\":0,\"scaleU\":1,\"scaleV\":1},\"shininessFactor\":1,\"specularTextureTransform\":{\"offsetU\":0,\"offsetV\":0,\"rotation\":0,\"scaleU\":1,\"scaleV\":1},\"transparency\":1,\"writeDepth\":true,\"writesToColorBufferAlpha\":true,\"writesToColorBufferBlue\":true,\"writesToColorBufferGreen\":true,\"writesToColorBufferRed\":true}",
+    "{\"alphaTestEnabled\":false,\"alphaTestThreshold\":0,\"blendMode\":5,\"colorEncoding\":0,\"cullMode\":0,\"diffuseFactor\":4294967295,\"diffuseTextureName\":\"@cameraTexture@\",\"diffuseTextureTransform\":{\"offsetU\":0,\"offsetV\":0,\"rotation\":0,\"scaleU\":1,\"scaleV\":1},\"doubleSided\":false,\"emissiveEnabled\":false,\"emissiveFactor\":4278190080,\"emissiveTextureTransform\":{\"offsetU\":0,\"offsetV\":0,\"rotation\":0,\"scaleU\":1,\"scaleV\":1},\"identifier\":\"@id5@\",\"importIssues\":{},\"invertMultiply\":false,\"isDiffuseTextureIdentifierEnabled\":true,\"isEmissiveTextureIdentifierEnabled\":false,\"isMultiplyTextureIdentifierEnabled\":true,\"isNormalTextureIdentifierEnabled\":false,\"isReflectiveTextureIdentifierEnabled\":false,\"isSpecularTextureIdentifierEnabled\":false,\"lightingEnabled\":false,\"modelName\":\"defaultMaterial\",\"multiplyMode\":2,\"multiplyTextureName\":\"@id3@\",\"multiplyTextureTransform\":{\"offsetU\":0,\"offsetV\":0,\"rotation\":0,\"scaleU\":1,\"scaleV\":1},\"name\":\"user_mat\",\"normalTextureScale\":1,\"normalTextureTransform\":{\"offsetU\":0,\"offsetV\":0,\"rotation\":0,\"scaleU\":1,\"scaleV\":1},\"readDepth\":true,\"reflectiveTextureTransform\":{\"offsetU\":0,\"offsetV\":0,\"rotation\":0,\"scaleU\":1,\"scaleV\":1},\"shininessFactor\":1,\"specularTextureTransform\":{\"offsetU\":0,\"offsetV\":0,\"rotation\":0,\"scaleU\":1,\"scaleV\":1},\"transparency\":1,\"writeDepth\":true,\"writesToColorBufferAlpha\":true,\"writesToColorBufferBlue\":true,\"writesToColorBufferGreen\":true,\"writesToColorBufferRed\":true}"
+  ],
+  "layers": [
+    "{\"color\":4293623229,\"generationIndex\":1,\"hidden\":false,\"identifier\":\"@id6@\",\"modelName\":\"layer\",\"name\":\"layer1\"}"
+  ],
+  "focus": [
+    "{\"animationMask\":{\"position\":false,\"rotation\":false,\"scale\":false},\"cameraVisibility\":3,\"children\":[{\"animationMask\":{\"position\":false,\"rotation\":false,\"scale\":false},\"aspectRatioValue\":1,\"cameraVisibility\":3,\"fillMode\":0,\"height\":{\"unit\":{\"multiplier\":1,\"unitBase\":20},\"value\":100},\"hidden\":false,\"horizontalAlignment\":1,\"identifier\":\"@id28@\",\"isMaterialIdentifierEnabled\":true,\"layerIdentifier\":\"layer1\",\"locksAspectRatio\":false,\"materialIdentifier\":\"@id4@\",\"modelName\":\"rectangle_model\",\"name\":\"bg\",\"outputVisibility\":3,\"physicsEnabled\":false,\"pinnedBottom\":false,\"pinnedBottomValue\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"pinnedHorizontalCenterValue\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"pinnedLeft\":true,\"pinnedLeftValue\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"pinnedRight\":false,\"pinnedRightValue\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"pinnedTop\":true,\"pinnedTopValue\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"pinnedVerticalCenterValue\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"positionX\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"positionY\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"rotation\":0,\"scaleX\":1,\"scaleY\":1,\"tags\":[],\"transform\":{\"rx\":0,\"ry\":0,\"rz\":0,\"sx\":1,\"sy\":1,\"sz\":1,\"x\":0,\"y\":0,\"z\":0},\"usesFlexibleHeight\":false,\"usesFlexibleWidth\":false,\"verticalAlignment\":1,\"width\":{\"unit\":{\"multiplier\":1,\"unitBase\":20},\"value\":100}},{\"animationMask\":{\"position\":false,\"rotation\":false,\"scale\":false},\"aspectRatioValue\":1,\"cameraVisibility\":3,\"fillMode\":0,\"height\":{\"unit\":{\"multiplier\":1,\"unitBase\":20},\"value\":100},\"hidden\":false,\"horizontalAlignment\":1,\"identifier\":\"@id29@\",\"isMaterialIdentifierEnabled\":true,\"layerIdentifier\":\"layer0\",\"locksAspectRatio\":false,\"materialIdentifier\":\"@id5@\",\"modelName\":\"rectangle_model\",\"name\":\"user\",\"outputVisibility\":3,\"physicsEnabled\":false,\"pinnedBottom\":false,\"pinnedBottomValue\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"pinnedHorizontalCenterValue\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"pinnedLeft\":true,\"pinnedLeftValue\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"pinnedRight\":false,\"pinnedRightValue\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"pinnedTop\":true,\"pinnedTopValue\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"pinnedVerticalCenterValue\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"positionX\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"positionY\":{\"unit\":{\"multiplier\":1,\"unitBase\":10},\"value\":0},\"rotation\":0,\"scaleX\":1,\"scaleY\":1,\"tags\":[],\"transform\":{\"rx\":0,\"ry\":0,\"rz\":0,\"sx\":1,\"sy\":1,\"sz\":1,\"x\":0,\"y\":0,\"z\":0},\"usesFlexibleHeight\":false,\"usesFlexibleWidth\":false,\"verticalAlignment\":1,\"width\":{\"unit\":{\"multiplier\":1,\"unitBase\":20},\"value\":100}}],\"height\":844,\"hidden\":false,\"identifier\":\"@id27@\",\"layerIdentifier\":\"layer0\",\"modelName\":\"composition_model\",\"name\":\"canvas0\",\"outputVisibility\":3,\"physicsEnabled\":false,\"sizingMode\":0,\"spaceMode\":0,\"tags\":[],\"transform\":{\"rx\":0,\"ry\":0,\"rz\":0,\"sx\":0.0005924170836806297,\"sy\":0.0005924170836806297,\"sz\":0.0005924170836806297,\"x\":0,\"y\":0,\"z\":0},\"width\":390}"
+  ],
+  "patches": [
+    "{\"groupDescription\":\"\",\"groupName\":\"\",\"identifier\":\"@id30@\",\"inputPorts\":[\"@id52@\",\"@id53@\",\"@id54@\"],\"modelName\":\"patch_group_model\",\"name\":\"Segmentation Processor\",\"outputPorts\":[\"@id55@\"],\"position\":[0,0],\"subpatches\":[\"@id31@\",\"@id32@\",\"@id33@\",\"@id34@\",\"@id36@\",\"@id37@\",\"@id38@\",\"@id39@\",\"@id40@\",\"@id41@\"],\"values\":[]}",
+    "{\"identifier\":\"@id31@\",\"modelName\":\"port_forwarding_patch_model\",\"name\":\"Input Image\",\"position\":[0,-50],\"values\":[]}",
+    "{\"identifier\":\"@id32@\",\"modelName\":\"port_forwarding_patch_model\",\"name\":\"Edge Softness\",\"position\":[0,50],\"values\":[{\"port\":\"@port1@\",\"value\":{\"t\":\"double\",\"v\":1}}]}",
+    "{\"identifier\":\"@id33@\",\"modelName\":\"port_forwarding_patch_model\",\"name\":\"Dilation Kernel Width\",\"position\":[1200,200],\"values\":[{\"port\":\"@port2@\",\"value\":{\"t\":\"double\",\"v\":1.8}}]}",
+    "{\"identifier\":\"@id34@\",\"modelName\":\"port_forwarding_patch_model\",\"name\":\"Output\",\"position\":[2100,0],\"values\":[]}",
+    "{\"identifier\":\"@id35@\",\"modelName\":\"producer_patch_model\",\"name\":\"segmentationMaskTexture0\",\"object\":\"@id0@\",\"position\":[-300,120],\"values\":[]}",
+    "{\"identifier\":\"@id36@\",\"modelName\":\"shader_code_patch_model\",\"name\":\"threshold - main\",\"object\":\"@id7@\",\"position\":[300,0],\"shaderInterface\":\"@id8@\",\"values\":[]}",
+    "{\"identifier\":\"@id37@\",\"modelName\":\"shader_code_patch_model\",\"name\":\"erode - main\",\"object\":\"@id14@\",\"position\":[900,0],\"shaderInterface\":\"@id15@\",\"values\":[]}",
+    "{\"identifier\":\"@id38@\",\"modelName\":\"shader_code_patch_model\",\"name\":\"dilate - main\",\"object\":\"@id20@\",\"position\":[1500,0],\"shaderInterface\":\"@id21@\",\"values\":[]}",
+    "{\"deleteUsAlong\":[\"@id1@\"],\"identifier\":\"@id39@\",\"modelName\":\"template_patch_model\",\"name\":\"Threshold\",\"position\":[600,0],\"templateId\":\"builtin.renderPass.processor\",\"values\":[{\"port\":\"80\",\"value\":{\"t\":\"string\",\"v\":\"@id1@\"}}]}",
+    "{\"deleteUsAlong\":[\"@id2@\"],\"identifier\":\"@id40@\",\"modelName\":\"template_patch_model\",\"name\":\"Erode\",\"position\":[1200,0],\"templateId\":\"builtin.renderPass.processor\",\"values\":[{\"port\":\"80\",\"value\":{\"t\":\"string\",\"v\":\"@id2@\"}}]}",
+    "{\"deleteUsAlong\":[\"@id3@\"],\"identifier\":\"@id41@\",\"modelName\":\"template_patch_model\",\"name\":\"Segmentation Mask\",\"position\":[1800,0],\"templateId\":\"builtin.renderPass.processor\",\"values\":[{\"port\":\"80\",\"value\":{\"t\":\"string\",\"v\":\"@id3@\"}}]}"
+  ],
+  "connections": [
+    "{\"fromPatch\":\"@id36@\",\"fromPort\":\"16777216\",\"identifier\":\"@id42@\",\"modelName\":\"patch_connection_model\",\"toPatch\":\"@id39@\",\"toPort\":\"20\"}",
+    "{\"fromPatch\":\"@id39@\",\"fromPort\":\"1000\",\"identifier\":\"@id43@\",\"modelName\":\"patch_connection_model\",\"toPatch\":\"@id37@\",\"toPort\":\"256\"}",
+    "{\"fromPatch\":\"@id37@\",\"fromPort\":\"16777216\",\"identifier\":\"@id44@\",\"modelName\":\"patch_connection_model\",\"toPatch\":\"@id40@\",\"toPort\":\"20\"}",
+    "{\"fromPatch\":\"@id40@\",\"fromPort\":\"1000\",\"identifier\":\"@id45@\",\"modelName\":\"patch_connection_model\",\"toPatch\":\"@id38@\",\"toPort\":\"256\"}",
+    "{\"fromPatch\":\"@id38@\",\"fromPort\":\"16777216\",\"identifier\":\"@id46@\",\"modelName\":\"patch_connection_model\",\"toPatch\":\"@id41@\",\"toPort\":\"20\"}",
+    "{\"fromPatch\":\"@id31@\",\"fromPort\":\"@port0@\",\"identifier\":\"@id47@\",\"modelName\":\"patch_connection_model\",\"toPatch\":\"@id36@\",\"toPort\":\"256\"}",
+    "{\"fromPatch\":\"@id32@\",\"fromPort\":\"@port1@\",\"identifier\":\"@id48@\",\"modelName\":\"patch_connection_model\",\"toPatch\":\"@id36@\",\"toPort\":\"512\"}",
+    "{\"fromPatch\":\"@id33@\",\"fromPort\":\"@port2@\",\"identifier\":\"@id49@\",\"modelName\":\"patch_connection_model\",\"toPatch\":\"@id38@\",\"toPort\":\"512\"}",
+    "{\"fromPatch\":\"@id41@\",\"fromPort\":\"1000\",\"identifier\":\"@id50@\",\"modelName\":\"patch_connection_model\",\"toPatch\":\"@id34@\",\"toPort\":\"@port3@\"}",
+    "{\"fromPatch\":\"@id35@\",\"fromPort\":\"0\",\"identifier\":\"@id51@\",\"modelName\":\"patch_connection_model\",\"toPatch\":\"@id30@\",\"toPort\":\"@port0@\"}"
+  ],
+  "ports": [
+    "{\"forwardingPatch\":\"@id31@\",\"identifier\":\"@id52@\",\"modelName\":\"patch_input_port_model\",\"portDescription\":\"\",\"portName\":\"Input Image\",\"portTag\":\"@port0@\",\"portType\":\"texture\",\"widgetStyle\":\"default\"}",
+    "{\"forwardingPatch\":\"@id32@\",\"identifier\":\"@id53@\",\"modelName\":\"patch_input_port_model\",\"portDescription\":\"\",\"portName\":\"Edge Softness\",\"portTag\":\"@port1@\",\"portType\":\"float\",\"widgetStyle\":\"default\"}",
+    "{\"forwardingPatch\":\"@id33@\",\"identifier\":\"@id54@\",\"modelName\":\"patch_input_port_model\",\"portDescription\":\"\",\"portName\":\"Dilation Kernel Width\",\"portTag\":\"@port2@\",\"portType\":\"float\",\"widgetStyle\":\"default\"}",
+    "{\"forwardingPatch\":\"@id34@\",\"identifier\":\"@id55@\",\"modelName\":\"patch_output_port_model\",\"portDescription\":\"\",\"portName\":\"Output\",\"portTag\":\"@port3@\",\"portType\":\"texture\",\"widgetStyle\":\"default\"}"
+  ]
+}

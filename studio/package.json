@@ -1,0 +1,29 @@
+{
+  "name": "spark-revival-editor",
+  "productName": "Sparkle",
+  "version": "0.5.22",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "python restore_assets.py",
+    "dev": "vite",
+    "check": "tsc --noEmit",
+    "build": "npm run check && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "1.2.0",
+    "@noble/hashes": "1.8.0",
+    "@zip.js/zip.js": "2.15.0",
+    "acorn": "7.4.1",
+    "fflate": "0.8.3",
+    "jsonc-parser": "3.3.1",
+    "pako": "1.0.11",
+    "three": "0.186.1"
+  },
+  "devDependencies": {
+    "@types/three": "0.186.0",
+    "typescript": "7.0.2",
+    "vite": "8.3.5"
+  }
+}

@@ -1,0 +1,176 @@
+[
+  {
+    "identity": "com.facebook.editor.fonts.ardsfonticons",
+    "label": "ARDS Font Icons",
+    "filename": "ARDS_Font_Icons.ttf",
+    "sha256": "eedadd40e01a25240575ac267455193b53ab6e85e0eda74fc9baf5d7583ea838"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebookhand-bold",
+    "label": "Facebook Hand Bold",
+    "filename": "FacebookHand_A_Bd.ttf",
+    "sha256": "40908a4bc95a6ae82e6fea5c5d8e6687b95dcc4f159880c5189d4cd77a2db295"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebooknarrow-bold",
+    "label": "Facebook Narrow Bold",
+    "filename": "FacebookNarrow_A_Bd.ttf",
+    "sha256": "5be2aa74ac3a440ff23af87c92c909918fe95cae0f59931bf4ead50f078534cb"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebooknarrow-light",
+    "label": "Facebook Narrow Light",
+    "filename": "FacebookNarrow_A_Lt.ttf",
+    "sha256": "a10152bed48d9d376ac88cf948f4459f610455390e52111039733c72c39d3c6f"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebooknarrow-regular",
+    "label": "Facebook Narrow Regular",
+    "filename": "FacebookNarrow_A_Rg.ttf",
+    "sha256": "7f6590fed8cf1acc181561bec44a55eebbddf7222ba4ce595c38df8f2a615223"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebooksans-bold",
+    "label": "Facebook Sans Bold",
+    "filename": "FacebookSans_A_Bd.ttf",
+    "sha256": "6f4514b96b7f08ff05ce969ade2bc9cd565db2786b433f952c864d65a0ebced8"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebooksans-bolditalic",
+    "label": "Facebook Sans Bold Italic",
+    "filename": "FacebookSans_A_BdIt.ttf",
+    "sha256": "e79957e588cddd39212eb53016b02e2700a558ce00fe3a776d85f9dabee1df53"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebooksans-hair",
+    "label": "Facebook Sans Hairline",
+    "filename": "FacebookSans_A_Hair.ttf",
+    "sha256": "bff3342ddd0ec01bcd974e58ad8ef9e39ff67ad5b4d66f74f0697cfebab57a14"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebooksans-hairitalic",
+    "label": "Facebook Sans Hairline Italic",
+    "filename": "FacebookSans_A_HairIt.ttf",
+    "sha256": "793ce005bbea8b85b04566650a99d2cb3f2785ab6af61e6d3be707266a027bf3"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebooksans-heavy",
+    "label": "Facebook Sans Heavy",
+    "filename": "FacebookSans_A_He.ttf",
+    "sha256": "5bda3a9f9eafd67d318437523f97c467e0b2d22535a9c911512fa5c5d373f6d3"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebooksans-heavyitalic",
+    "label": "Facebook Sans Heavy Italic",
+    "filename": "FacebookSans_A_HeIt.ttf",
+    "sha256": "af3dd5578643cf50ccff7280677f59a8bfdc0f676b13815f538e0f71af375172"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebooksans-italic",
+    "label": "Facebook Sans Italic",
+    "filename": "FacebookSans_A_It.ttf",
+    "sha256": "bd40c571dc3b33a4fd5e2a8c538c8980c1ddbf9a3fea9ce05a213273559223ca"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebooksans-light",
+    "label": "Facebook Sans Light",
+    "filename": "FacebookSans_A_Lt.ttf",
+    "sha256": "f6232a9a039221137cc2c4a577fe84c0496f568f9c377cb057774df819c35d82"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebooksans-lightitalic",
+    "label": "Facebook Sans Light Italic",
+    "filename": "FacebookSans_A_LtIt.ttf",
+    "sha256": "f2e0331ce2cb9f780e488799adb51447b72596128332e93498d0a0a42dcfb6fe"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebooksans-regular",
+    "label": "Facebook Sans Regular",
+    "filename": "FacebookSans_A_Rg.ttf",
+    "sha256": "27b889ccc4f91dd1e3ba5d26db7afb1d8de4b29af432f5d5e1fb140e6ea16358"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebookscript-light",
+    "label": "Facebook Script Light",
+    "filename": "FacebookScript_A_Lt.ttf",
+    "sha256": "882bc28a29846a1a0386b7f2d07035e9fbcc8865b1135450dc6f6d20f314ccf3"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebookscript-regular",
+    "label": "Facebook Script Regular",
+    "filename": "FacebookScript_A_Rg.ttf",
+    "sha256": "c54b10b7c9b4da8545f9d752a21f6e067704d31f6024934948d4db2e7571c787"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebookstencil-bold",
+    "label": "Facebook Stencil Bold",
+    "filename": "FacebookStencil_A_Bd.ttf",
+    "sha256": "66671a3a42aad9e238043681cac4945096fd40889ec002907fcc346d7d9af30c"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.facebookstencil-regular",
+    "label": "Facebook Stencil Regular",
+    "filename": "FacebookStencil_A_Rg.ttf",
+    "sha256": "e107c13922c9591652bc7b0a4334dd083b119c669caacce16281a5dcca77aa24"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.notomono-regular",
+    "label": "Noto Mono Regular",
+    "filename": "NotoMono-Regular.ttf",
+    "sha256": "41fd7ccc82375e2a1e47f0cc2c941c14d7c99ba2f57cf69c9f738d07fb257686"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.notosans-bold",
+    "label": "Noto Sans Bold",
+    "filename": "NotoSans-Bold.ttf",
+    "sha256": "c6e5c368da9713feab735c545d7a497bffa052adbd6a084675ddad0253b818f8"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.notosans-bolditalic",
+    "label": "Noto Sans Bold Italic",
+    "filename": "NotoSans-BoldItalic.ttf",
+    "sha256": "455a0f5106c8482d2a77eeded8b6562c2edbc07f70d8055a8d2accde1abc29ed"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.notosans-italic",
+    "label": "Noto Sans Italic",
+    "filename": "NotoSans-Italic.ttf",
+    "sha256": "33feb0da8b68240c6b57cdf1955c8e66b6c0081aea1763f62223490204c21734"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.notosans-regular",
+    "label": "Noto Sans Regular",
+    "filename": "NotoSans-Regular.ttf",
+    "sha256": "371924e7480d3d01807fdc1bd30442d0a6651e6b5ea546482f5883d613cf0419"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.notosserif-bold",
+    "label": "Noto Serif Bold",
+    "filename": "NotoSerif-Bold.ttf",
+    "sha256": "b145c4dc55a4a91c7894768eec7f31cfc9b3cdfaa9baf39741722f09fc893006"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.notoserif-bolditalic",
+    "label": "Noto Serif Bold Italic",
+    "filename": "NotoSerif-BoldItalic.ttf",
+    "sha256": "936d75468d7f9cdeb3b6cbaf7658e120576bf3575e7faf02eb4c9ff7ad86b144"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.notoserif-italic",
+    "label": "Noto Serif Italic",
+    "filename": "NotoSerif-Italic.ttf",
+    "sha256": "c51c50692b4d10b1234040eadc77cac52091efbe8a79d1a60a9b4d404122f20e"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.notoserif-regular",
+    "label": "Noto Serif Regular",
+    "filename": "NotoSerif-Regular.ttf",
+    "sha256": "705d21c85dd6d54c8b4623e58d715eb68c7a8e3cbc9cf6788f60135f5279a443"
+  },
+  {
+    "identity": "com.facebook.editor.fonts.optimisticdisplay-medium",
+    "label": "Optimistic Display Medium",
+    "filename": "Optimistic_Display_A_Md.ttf",
+    "sha256": "8ea23bf191783c7c60bf9d07579bcce55412e44efcd9b35a932f6a49e9d73d29"
+  }
+]

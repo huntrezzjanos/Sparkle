@@ -1,0 +1,82 @@
+#project-settings-dialog { width: min(390px, 90vw); padding: 24px; border: 1px solid #666; border-radius: 12px; background: #363636; color: #f8f1e9; }
+#project-settings-dialog::backdrop { background: #171320b3; }
+#project-settings-dialog h2 { margin: 0 0 16px; }
+#project-settings-dialog select { margin-left: 10px; }
+#project-settings-error { color: #ffad97; }
+#project-settings-dialog .settings-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.rail-settings-group {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.tool-rail #project-settings {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+}
+.tool-rail #project-settings::before {
+  content: '';
+  width: 24px;
+  height: 24px;
+  background: var(--settings-glyph) center / contain no-repeat;
+}
+.tool-rail #project-settings {
+  --settings-glyph: image-set(url('./artwork/toolbar/glyph_24_settings_active_dark.png') 1x, url('./artwork/toolbar/glyph_24_settings_active_dark@2x.png') 2x);
+}
+.tool-rail #project-settings:enabled:hover {
+  --settings-glyph: image-set(url('./artwork/toolbar/glyph_24_settings_hover_dark.png') 1x, url('./artwork/toolbar/glyph_24_settings_hover_dark@2x.png') 2x);
+}
+.tool-rail #project-settings:enabled:active {
+  --settings-glyph: image-set(url('./artwork/toolbar/glyph_24_settings_pressed_dark.png') 1x, url('./artwork/toolbar/glyph_24_settings_pressed_dark@2x.png') 2x);
+}
+.tool-rail #project-settings:disabled {
+  --settings-glyph: image-set(url('./artwork/toolbar/glyph_24_settings_disabled_dark.png') 1x, url('./artwork/toolbar/glyph_24_settings_disabled_dark@2x.png') 2x);
+}
+.toolbar-labels { --rail-width: max-content; }
+.toolbar-labels .tool-rail > button,
+.toolbar-labels .tool-rail .rail-menu > summary,
+.toolbar-labels .tool-rail #project-settings {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  padding-inline: 8px;
+  font: inherit;
+  white-space: nowrap;
+}
+.toolbar-labels .tool-rail > button::after,
+.toolbar-labels .tool-rail .rail-menu > summary::after,
+.toolbar-labels .tool-rail #project-settings::after { content: attr(aria-label); }
+#rail-display-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 3px;
+  background: #333;
+  color: inherit;
+  border: 1px solid #565656;
+}
+#rail-display-menu button { display: block; width: 100%; text-align: left; }
+#rail-display-menu button::before { display: inline-block; width: 16px; content: ''; }
+#rail-display-menu button[aria-checked=true]::before { content: '✓'; }
+.viewport-heading { height: 26px; min-height: 26px; justify-content: flex-start; gap: 0; padding-inline: 4px; font-size: 12px; letter-spacing: normal; }
+.viewport-heading > span:first-child { padding-inline: 4px 10px; font-weight: 600; }
+.viewport-heading .viewport-tools { margin-left: auto; }
+.viewport-heading .viewport-tools :is(button,select) { padding-block: 2px; }
+.viewport-heading .viewport-header-menu { position: relative; margin: 0; }
+.viewport-header-menu summary { padding: 0 10px; cursor: pointer; list-style: none; white-space: nowrap; }
+.viewport-header-menu summary:hover, .viewport-header-menu[open] summary { background: #444; }
+.viewport-options { position: absolute; left: 0; top: 100%; z-index: 12; display: grid; min-width: max-content; padding: 3px; background: #333; border: 1px solid #565656; }
+.viewport-options button { text-align: left; }
+.viewport-options [aria-pressed=true] { font-weight: bold; }
+#device-picker { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; }
+#device-picker button { width: 30px; height: 30px; padding: 1px; border-radius: 50%; border: 1px solid transparent; overflow: hidden; background: #333; }
+#device-picker button[aria-pressed=true] { border-color: white; }
+#device-picker img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#device-picker.native-ui-preview { width: calc(100% - 12px); flex-direction: column; align-items: center; }
+#device-picker .native-ui-picker-items { display: flex; max-width: 100%; gap: 4px; overflow-x: auto; scrollbar-width: thin; }
+#device-picker .native-ui-picker-items button { flex: 0 0 30px; }
+#device-picker.native-ui-preview input { width: min(180px, 94%); }

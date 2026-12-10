@@ -1,0 +1,171 @@
+{
+  "graph": "ce9203dc1f50a6873f8c781e515f64142e4d4204fd1d8c082ffe04c621425c6f",
+  "block": "d4693ab89767ab5ed90822a474df131e4d8006c562ad1d05c40df5db35303757",
+  "outputTag": "1001",
+  "outputs": {
+    "14125631056544055234": {
+      "control": "Lips Color",
+      "instanceInput": "block_input_port_model:176293-c57763f4-bed7-4889-be29-7430fc89d04b",
+      "default": {
+        "t": "vec4",
+        "v": [
+          1,
+          0.5192339971007859,
+          0.5989318684672312,
+          1
+        ]
+      }
+    },
+    "12631596761573014887": {
+      "control": "Eyeliner Color",
+      "instanceInput": "block_input_port_model:176269-c57763f4-bed7-4889-be29-7430fc89d04b",
+      "default": {
+        "t": "vec4",
+        "v": [
+          0.5626611734187839,
+          0.9064316777294575,
+          0.34895857175555045,
+          1
+        ]
+      }
+    },
+    "7838348923266542244": {
+      "control": "Eyeshadow Color",
+      "instanceInput": "block_input_port_model:176281-c57763f4-bed7-4889-be29-7430fc89d04b",
+      "default": {
+        "t": "vec4",
+        "v": [
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "9793961056503336445": {
+      "control": "Light Sensitivity",
+      "instanceInput": "block_input_port_model:176305-c57763f4-bed7-4889-be29-7430fc89d04b",
+      "default": {
+        "t": "double",
+        "v": 5
+      }
+    },
+    "10187156378718979446": {
+      "control": "Specular Threshold",
+      "instanceInput": "block_input_port_model:215441-c57763f4-bed7-4889-be29-7430fc89d04b",
+      "default": {
+        "t": "double",
+        "v": 0.5
+      }
+    },
+    "17812243476949141888": {
+      "control": "Specular Intensity",
+      "instanceInput": "block_input_port_model:285740-c57763f4-bed7-4889-be29-7430fc89d04b",
+      "default": {
+        "t": "double",
+        "v": 0.3
+      }
+    },
+    "14241650483448565890": {
+      "control": "Reflectivity",
+      "instanceInput": "block_input_port_model:288568-c57763f4-bed7-4889-be29-7430fc89d04b",
+      "default": {
+        "t": "double",
+        "v": 0.6
+      }
+    },
+    "18217812399907266528": {
+      "control": "Lightness",
+      "instanceInput": "block_input_port_model:291699-c57763f4-bed7-4889-be29-7430fc89d04b",
+      "default": {
+        "t": "double",
+        "v": 0
+      }
+    },
+    "611119056365304403": {
+      "control": "Saturation",
+      "instanceInput": "block_input_port_model:293419-c57763f4-bed7-4889-be29-7430fc89d04b",
+      "default": {
+        "t": "double",
+        "v": 0
+      }
+    },
+    "7896775601745486866": {
+      "control": "Lips Opacity",
+      "instanceInput": "block_input_port_model:176299-c57763f4-bed7-4889-be29-7430fc89d04b",
+      "default": {
+        "t": "double",
+        "v": 0.9
+      }
+    },
+    "16423438699631915273": {
+      "control": "Eyeliner Opacity",
+      "instanceInput": "block_input_port_model:176275-c57763f4-bed7-4889-be29-7430fc89d04b",
+      "default": {
+        "t": "double",
+        "v": 0.9
+      }
+    },
+    "2299129686948064827": {
+      "control": "Eyeshadow Opacity",
+      "instanceInput": "block_input_port_model:176287-c57763f4-bed7-4889-be29-7430fc89d04b",
+      "default": {
+        "t": "double",
+        "v": 0.9
+      }
+    }
+  },
+  "ports": {
+    "101": {
+      "face": true
+    },
+    "102": {
+      "texture": "texture:291F8F79-3EB3-422B-827F-25B04B698503"
+    },
+    "103": {
+      "control": "Lips Color"
+    },
+    "104": {
+      "control": "Eyeliner Color"
+    },
+    "105": {
+      "control": "Eyeshadow Color"
+    },
+    "106": {
+      "texture": "texture:EB128968-65F4-4EDC-BC7A-B187437AD68E"
+    },
+    "107": {
+      "control": "Light Sensitivity"
+    },
+    "108": {
+      "control": "Specular Threshold"
+    },
+    "109": {
+      "control": "Specular Intensity"
+    },
+    "110": {
+      "texture": "texture:22D525AA-FE89-4BFE-9C16-3990FA6102C8"
+    },
+    "111": {
+      "control": "Reflectivity"
+    },
+    "112": {
+      "texture": "texture:2FB85C77-9477-4721-A7E5-24AF25398E8C"
+    },
+    "113": {
+      "control": "Lightness"
+    },
+    "114": {
+      "control": "Saturation"
+    },
+    "0": {
+      "control": "Lips Opacity"
+    },
+    "5896200415437720155": {
+      "control": "Eyeliner Opacity"
+    },
+    "6653252458532643648": {
+      "control": "Eyeshadow Opacity"
+    }
+  }
+}

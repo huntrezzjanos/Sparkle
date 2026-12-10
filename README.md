@@ -15,6 +15,10 @@ Your GitHub account hosts the file. Visitors open it in their browser without si
 
 GitHub’s website accepts files up to 25 MiB per upload. For a larger export, use Git to push a file up to 100 MiB. [GitHub file limits](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github)
 
+## Develop the editor
+
+[Editable Studio source and local setup](studio/README.md) · [Camera input](studio/src/camera-tracking.ts) · [Project opening](studio/src/welcome-entry.ts)
+
 ## Run the editor on your computer
 
 The [browser distribution](web/sparkle/) includes the Studio entry page. [The Viewer](web/infilteriteration_viewer/) opens exports and makes links for GitHub-hosted filters. The [GitHub sharing module](viewer/github-filters.js) contains the readable implementation of that feature.

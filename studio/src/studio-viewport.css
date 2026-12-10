@@ -1,0 +1,219 @@
+/* Each cell in this atlas is 24 logical pixels. The second sheet holds the
+   original double-density artwork; the native controls size their icons in
+   logical pixels independently of the display resolution. */
+.tool-rail, .transform-tools, #empty-properties {
+  --studio-icon-atlas: image-set(url('./artwork/viewport/native-viewport.png') 1x, url('./artwork/viewport/native-viewport@2x.png') 2x);
+}
+
+.tool-rail {
+  background: #2b2b2b;
+  border-right: 1px solid #0a0a0a;
+  padding-block: 8px;
+  gap: 16px;
+}
+.tool-rail > button, .tool-rail .rail-menu > summary {
+  display: flex;
+  align-items: center;
+  flex: 0 0 24px;
+  min-height: 24px;
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  list-style: none;
+}
+.tool-rail .rail-menu > summary::-webkit-details-marker { display: none; }
+.tool-rail > button::before, .tool-rail .rail-menu > summary::before,
+.transform-tools button::before, .transform-modes button::after {
+  content: '';
+  display: block;
+  flex: none;
+  background-image: var(--studio-icon-atlas);
+  background-size: 192px 168px;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+.tool-rail > button::before, .tool-rail .rail-menu > summary::before {
+  width: 24px;
+  height: 24px;
+  background-position: var(--icon-x) var(--rail-y, 0px);
+}
+.tool-rail .rail-menu                { --icon-x: 0px; }
+.tool-rail #rail-video               { --icon-x: -24px; }
+.tool-rail #rail-play                { --icon-x: -48px; }
+.tool-rail #rail-play[data-playback=pause] { --icon-x: -72px; }
+.tool-rail #rail-step                { --icon-x: -96px; }
+.tool-rail #rail-stop                { --icon-x: -120px; }
+.tool-rail #rail-restart             { --icon-x: -144px; }
+.tool-rail #rail-search              { --icon-x: -168px; }
+.tool-rail > button:enabled:hover, .tool-rail .rail-menu > summary:hover {
+  --rail-y: -24px;
+  background: transparent;
+}
+.tool-rail > button:enabled:active, .tool-rail .rail-menu > summary:active { --rail-y: -48px; }
+.tool-rail .rail-menu[open] > summary { --icon-x: -24px; --rail-y: -144px; }
+.tool-rail #rail-step:disabled { --icon-x: 0px; --rail-y: -144px; opacity: 1; }
+
+/* Studio centers the Local control itself. The mode group and Pivot control
+   flank it, even though they have different widths. */
+.scene-stage .transform-tools {
+  position: absolute;
+  inset: 8px 0 auto;
+  z-index: 2;
+  height: 22px;
+  transform: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  column-gap: 5px;
+  align-items: start;
+  border: 0;
+  background: transparent;
+  pointer-events: none;
+}
+.transform-tools .transform-modes {
+  display: flex;
+  justify-self: end;
+  height: 22px;
+  border: 1px solid #2b2b2b;
+  border-radius: 4px;
+  background: #363636;
+  pointer-events: auto;
+}
+.transform-modes button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 20px;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.transform-modes button + button { margin-left: -1px; }
+.transform-modes button[data-transform-mode] { background: transparent; }
+.transform-tools button::before {
+  width: 16px;
+  height: 16px;
+  background-position: var(--icon-x) var(--tool-y, -72px);
+}
+.transform-modes button::before, .transform-modes button::after { grid-area: 1 / 1; }
+.transform-modes button::before { z-index: 1; }
+.transform-modes button::after {
+  width: 24px;
+  height: 20px;
+  visibility: hidden;
+  background-position: var(--background-x) -120px;
+}
+.transform-modes [data-transform-mode=translate] { --icon-x: 0px; --background-x: 0px; --hover-x: -72px; }
+.transform-modes [data-transform-mode=rotate] { --icon-x: -24px; --background-x: -24px; --hover-x: -96px; }
+.transform-modes [data-transform-mode=scale] { --icon-x: -48px; --background-x: -48px; --hover-x: -120px; }
+.transform-modes button[aria-pressed=true] { --tool-y: -96px; }
+.transform-modes button[aria-pressed=true]::after, .transform-modes button:hover::after { visibility: visible; }
+.transform-modes button:hover::after { background-position-x: var(--hover-x); }
+.transform-tools > button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 5px;
+  border: 1px solid #2b2b2b;
+  border-radius: 4px;
+  color: white;
+  pointer-events: auto;
+}
+.transform-tools > button[aria-pressed] { background: #363636; }
+.transform-tools > button:enabled:hover { background: #474747; }
+.transform-tools > button:disabled { opacity: 1; color: #808080; }
+.transform-tools > button:disabled::before { opacity: 0.4; }
+#transform-space { --icon-x: -72px; }
+#transform-space[aria-pressed=false] { --icon-x: -96px; }
+#transform-pivot { --icon-x: -120px; justify-self: start; }
+#transform-pivot[aria-pressed=false] { --icon-x: -144px; }
+.transform-tools button:focus-visible { outline: 2px solid #0098ff; outline-offset: -2px; }
+
+/* The recording stays usable alongside the toolbar when a phone-sized
+   viewport has insufficient horizontal room for both controls. */
+@container (max-width: 390px) {
+  .scene-stage #device-simulator { top: 36px; }
+}
+
+body:not(.player) #inspector-panel:has(> #empty-properties:not([hidden])) {
+  padding: 0;
+  background: #363636;
+}
+#empty-properties details { margin: 0; padding: 0 0 0 16px; border-top: 1px solid #2b2b2b; }
+#empty-properties details:first-child { border-top: 0; }
+#empty-properties details[open] { padding-bottom: 8px; }
+#empty-properties summary {
+  box-sizing: border-box;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  height: 30px;
+  padding: 0 0 0 6px;
+  color: #e3e3e3;
+}
+#empty-properties summary::-webkit-details-marker { display: none; }
+#empty-properties summary::before, #empty-properties .visibility-row input {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  content: '';
+  background-image: var(--studio-icon-atlas);
+  background-size: 192px 168px;
+  background-position: -72px -144px;
+  background-repeat: no-repeat;
+}
+#empty-properties details[open] > summary::before { background-position-x: -48px; }
+#empty-properties .empty-axis-row, #empty-properties .visibility-row {
+  display: grid;
+  grid-template-columns: 24px min(33.333%, 200px) minmax(0, 1fr);
+  align-items: center;
+  height: 30px;
+  gap: 0;
+  padding: 0;
+  font-size: 11px;
+  color: #ccc;
+  opacity: .4;
+}
+#empty-properties .empty-axis-row > span, #empty-properties .visibility-row > span { grid-column: 2; }
+#empty-properties .visibility-row input {
+  appearance: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background-position-x: -96px;
+}
+#empty-properties .empty-axis-values {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  opacity: .25;
+}
+#empty-properties .empty-axis-values label { display: block; position: relative; padding: 0; }
+#empty-properties .empty-axis-values input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 22px;
+  padding: 0 16px 0 4px;
+  background: #474747;
+  color: #fff;
+  border: 1px solid #2b2b2b;
+  border-radius: 2px;
+}
+#empty-properties .empty-axis-values label > span {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  transform: translateY(-50%);
+  font-size: 10px;
+  font-weight: 600;
+  color: #808080;
+  pointer-events: none;
+}

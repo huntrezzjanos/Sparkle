@@ -1,0 +1,54 @@
+[
+  {
+    "title": "Accelerate your creation skills",
+    "description": "Learn how to get more out of Meta Spark Studio with regular tips."
+  },
+  {
+    "title": "Preview effects on yourself in the Simulator",
+    "description": "You can change the Simulator video to use your computer’s camera."
+  },
+  {
+    "title": "Get free assets from AR Library",
+    "description": "Choose 3D objects, audio files and textures to use in your effect. "
+  },
+  {
+    "title": "Add sound to your effect",
+    "description": "Use the audio playback controller to add music or sound effects."
+  },
+  {
+    "title": "Create custom face effects using the face reference assets",
+    "description": "Download the free face reference assets to build face effects that use makeup, distortion or custom face masks."
+  },
+  {
+    "title": "Test your effect on Instagram or Facebook",
+    "description": "Send your effect to the Instagram or Facebook app to try it with the camera."
+  },
+  {
+    "title": "Improve your effect's performance by removing unused assets",
+    "description": "Check if you have unused assets in your project to make your effect size smaller."
+  },
+  {
+    "title": "Let people use your effect on their saved photos and videos",
+    "description": "Select Existing Media when you publish on Instagram and people will be able to use your effect on saved photos and videos they share on Instagram."
+  },
+  {
+    "title": "Build dynamic effects using the Patch Editor",
+    "description": "Use the Patch Editor to add interactivity, animation and logic to your effect."
+  },
+  {
+    "title": "Create advanced visual effects with render passes",
+    "description": "Use render passes to create effects with multiple rendered results - for example, using different visual shaders."
+  },
+  {
+    "title": "Optimize your Blender objects for Meta Spark Studio",
+    "description": "Use the Meta Spark Toolkit in Blender to optimize your 3D objects for Meta Spark Studio."
+  },
+  {
+    "title": "Get more features with the Meta Spark extension for Visual Studio Code",
+    "description": "The Meta Spark extension adds debugging tools, a command line utility, language support, console logs and more."
+  },
+  {
+    "title": "Learn from expert creators with Meta Spark Curriculum",
+    "description": "Check out the Meta Spark Curriculum for free in-depth tutorials on building effects."
+  }
+]

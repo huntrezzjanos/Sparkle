@@ -1,0 +1,27 @@
+# Develop Sparkle Studio
+
+This is the editable TypeScript and Vite application behind [Sparkle](https://huntrezz.com/sparkle/). It corresponds to the Studio distributed in repository commit `db6c96086f2415a27e76f649e1bdee2bc34db78e`. The root Python launcher still runs the published browser distribution.
+
+## Start locally
+
+Install Node.js 22.12+ (tested on Node 24) and Python 3.10+. From the root of your clone:
+
+```sh
+cd studio
+npm ci
+python restore_assets.py
+npm run dev
+```
+
+Open the local address Vite prints, under `/sparkle/`. The first setup restores the matching templates, recordings, fonts, and runtime inputs from the pinned public deployment. Each file is checked by SHA-256. Running the script again reuses verified files. If your Python command is `python3` or `py`, use that instead.
+
+Run `npm run build` to type-check and bundle the edited Studio. Use `npm run preview` to try that build. Shared mirror resources and links to the standalone Viewer use the published runtime. A phone needs an HTTPS origin for live camera access.
+
+## Where to make changes
+
+- **Mobile camera and tracking** — [camera-controls.ts](src/camera-controls.ts) starts the camera UI, [camera-tracking.ts](src/camera-tracking.ts) acquires frames, and [tracking-feed.ts](src/tracking-feed.ts) submits them for tracking. [player.ts](src/player.ts) is the Studio player entry point.
+- **Opening projects** — [welcome-entry.ts](src/welcome-entry.ts) handles the initial file and folder selection. [project-folder.ts](src/project-folder.ts) assembles folder inputs. [core.ts](src/core.ts) connects the browser app to the compatibility runtime.
+- **Preview and export** — [viewport.ts](src/viewport.ts) renders the scene. [compile-saved-project.ts](src/compile-saved-project.ts) selects an export path. The runtime and some compiler components are supplied as WebAssembly or JavaScript bundles. This checkout builds the Studio frontend; it does not rebuild those components from Rust.
+- **Try an export** — Use the Open control on the welcome screen and choose [the Mint Cube sample](../examples/Mint-Cube.arexport). For a file-format change, include a small shareable fixture, its Spark version, and what you expect to see after opening or exporting it.
+
+Please propose changes in a pull request. For mobile changes, include the device, browser, and whether you used the live camera or a recording. [Third-party notices](../notices/)

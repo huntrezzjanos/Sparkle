@@ -1,0 +1,43 @@
+dialog#project-settings-dialog{width:min(762px,96vw);height:min(516px,90vh);border:1px solid #5a5a5a;border-radius:6px;padding:0;overflow:hidden;background:#363636;color:#ddd;font:11px 'Segoe UI',sans-serif}
+dialog#project-settings-dialog.prop-tall{width:min(944px,96vw);height:min(760px,90vh)}
+#project-settings-dialog::backdrop{background:transparent}
+#project-settings-form{margin:0;height:100%;display:flex;flex-direction:column}
+#project-settings-dialog #project-settings-title{display:flex;align-items:center;justify-content:space-between;background:#efefef;color:#161616;font:12px 'Segoe UI',sans-serif;height:30px;padding:0 9px;flex-shrink:0;margin:0}
+#project-settings-title button{background:transparent;color:#262626;border:none;font-size:16px}
+.prop-body{display:flex;flex:1;min-height:0}
+.prop-nav{width:180px;flex-shrink:0;background:#2a2a2a;display:flex;flex-direction:column}
+.prop-nav button,.prop-content button,.settings-actions button{font:inherit;color:inherit}
+.prop-nav button{background:transparent;text-align:left;border:none;border-radius:0;min-height:34px;padding:0 20px}
+.prop-nav button[aria-current=true]{background:#009cff;color:white}.prop-nav button:hover{background:#484848}
+.prop-content{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;padding:38px 40px 10px;overflow:auto}
+.prop-subtitle,.prop-cap-row{display:flex;align-items:center;justify-content:space-between;margin:0 0 18px}
+.prop-content strong,.prop-content h3{font-size:11px;color:#eee}.prop-content h3{margin-top:24px}
+.prop-frame{position:relative;border:1px solid #242424;border-radius:2px;flex:1;min-height:65px;display:flex;flex-direction:column;overflow:auto}
+.prop-frame>div:first-child:not(.prop-cap-list):not(.prop-frame-actions){padding:6px}
+.prop-empty{margin:auto;text-align:center}
+.prop-frame-actions{margin-top:auto;display:flex;justify-content:flex-end;flex-shrink:0;border-top:1px solid #232323;min-height:26px}
+.prop-frame-actions button,.prop-cap-row button{border:0;border-radius:0;background:transparent}
+.prop-cap-row{margin:0;min-height:30px;padding:0 10px}
+.prop-cap-row .prop-cap-name{flex:1;text-align:left}
+.prop-cap-row button[aria-pressed=true]{background:#5a5a5a}
+.prop-cap-list{min-height:0;overflow:auto}.prop-cap-list summary{display:list-item;padding:6px;cursor:pointer}
+.prop-cap-list summary input{float:right;margin-right:22%}.prop-cap-list details{margin-left:20px}
+.prop-content .prop-line{display:flex;align-items:center;gap:12px;min-height:38px;max-width:420px;margin:0}
+.prop-line>span:first-child{width:158px;flex-shrink:0}.prop-cap-list .prop-line{padding-left:32px;max-width:none;min-height:30px}
+#project-settings-dialog .prop-line select{margin:0;min-width:150px}
+.prop-content select,.prop-content input:not([type=range]):not([type=checkbox]){font:inherit;background:#454545;color:#eee;border:1px solid #292929;border-radius:2px;padding:3px}
+.prop-quality{display:flex;align-items:center;gap:7px}.prop-quality input[type=range]{width:82px}.prop-quality input[type=number]{width:48px}
+.prop-picker{position:absolute;right:5px;bottom:26px;z-index:2;background:#262626;border:1px solid #555;max-width:100%;padding:12px;display:grid;gap:6px}
+.prop-picker button{text-align:left}
+#project-settings-error{margin:0 10px 0 190px}
+#project-settings-dialog .settings-actions{padding:9px 20px 14px;background:linear-gradient(to right,#2a2a2a 180px,transparent 180px)}
+#project-settings-dialog .settings-actions button{min-width:84px;padding:3px 10px;border-radius:3px}
+#project-settings-dialog .settings-actions .accent{background:#009cff;color:white}
+@media(max-width:620px){.prop-nav{width:100px}.prop-nav button{padding-left:9px}.prop-content{padding:12px}.prop-line>span:first-child{width:100px}.prop-subtitle{gap:8px}.prop-frame{min-height:100px}#project-settings-dialog .settings-actions{background:transparent}}
+.native-file-settings{display:grid;gap:8px;min-width:0}
+.native-file-settings .prop-line select{max-width:75%;min-width:0}
+.native-file-settings>input{min-width:0;padding:4px 6px}
+.native-file-settings dl{display:grid;grid-template-columns:minmax(95px,1fr) minmax(92px,1.3fr);margin:0;align-items:start}
+.native-file-settings :is(dt,dd){padding:4px 5px;border-bottom:1px solid #555;overflow-wrap:anywhere;margin:0}
+.native-file-settings pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+.prop-native-location{overflow-wrap:anywhere;margin:0;color:#ccc}

@@ -1,0 +1,33 @@
+#add-objects {
+  position:fixed; z-index:50; box-sizing:border-box;
+  width:min(602px, calc(100vw - 8px)); height:min(421px, calc(100dvh - 8px));
+  display:grid; grid-template-columns:minmax(132px,170px) 1fr;
+  color:#ccc; background:#1f1f1f; border:1px solid #2b2b2b;
+  box-shadow:0 4px 14px #0008; font:12px 'Segoe UI',sans-serif;
+}
+#add-objects .insert-list { min-width:0; overflow:auto; border-right:1px solid #2b2b2b; }
+#add-objects .insert-search { position:relative; display:block; margin:12px; }
+#add-objects .insert-search .library-icon { position:absolute; inset:5px auto auto 4px; pointer-events:none; }
+#add-objects input { box-sizing:border-box; width:100%; height:30px; padding:0 6px 0 25px; color:#e3e3e3; background:#363636; border:1px solid #525252; border-radius:4px; font:inherit; }
+#add-objects input::placeholder,#add-objects .insert-empty { color:#808080; }
+#add-objects .insert-empty { display:block; margin:0 12px; }
+#add-objects [role=option] {
+  display:flex; gap:6px; align-items:center; width:100%; height:32px;
+  margin:0; padding:0 8px 0 16px; border:0; border-radius:0; color:#ccc; background:transparent; text-align:left; font:inherit;
+}
+#add-objects [role=option]:hover { background:#474747; }
+#add-objects [role=option][aria-selected=true] { color:white; background:#0098ff; }
+#add-objects [role=option] i {
+  width:16px; height:16px; flex:none;
+  background-image:image-set(url('./artwork/tree/native-tree.png') 1x,url('./artwork/tree/native-tree@2x.png') 2x);
+  background-size:464px 48px; background-position:var(--object-x) 0; background-repeat:no-repeat;
+}
+#add-objects [aria-selected=true] i { background-position:var(--object-x) -32px; }
+#add-objects .insert-details { display:flex; flex-direction:column; min-width:0; background:#2b2b2b; }
+#add-objects .insert-details[hidden] { display:none; }
+#add-objects h2 { margin:30px 30px 0; font-size:18px; line-height:1.25; color:white; font-weight:600; }
+#add-objects p { margin:17px 30px; font:inherit; white-space:normal; }
+#add-objects .insert-footer { display:flex; justify-content:end; align-items:center; min-height:40px; margin-top:auto; padding:0 12px; border-top:1px solid #1f1f1f; }
+#add-objects .insert-confirm { width:85px; min-height:26px; color:white; background:#555; border:1px solid #666; border-radius:4px; font:inherit; }
+#add-objects .insert-confirm:hover { background:#656565; }
+#add-objects[hidden],#add-objects [hidden] { display:none; }

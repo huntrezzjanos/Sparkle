@@ -1,0 +1,397 @@
+.studio-welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  background: #1f1f1f;
+  color: #e3e3e3;
+  color-scheme: dark;
+  font: 14px/1.4 "Segoe UI", Arial, sans-serif;
+  text-align: left;
+}
+
+.studio-welcome *,
+.studio-welcome *::before,
+.studio-welcome *::after {
+  box-sizing: border-box;
+}
+
+.studio-welcome-window {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  width: min(1076px, 100%);
+  height: min(728px, 100%);
+  min-height: 0;
+  overflow: hidden;
+  background: #363636;
+  box-shadow: 0 0 0 1px #363636;
+}
+
+.studio-welcome button {
+  color: inherit;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  cursor: pointer;
+}
+
+.studio-welcome :is(button, a):focus-visible {
+  outline: 2px solid #0098ff;
+  outline-offset: -2px;
+}
+
+.studio-welcome button:disabled {
+  cursor: progress;
+  opacity: .65;
+}
+
+.studio-welcome-sidebar {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 30px 0 20px;
+  overflow-y: auto;
+  background: #292929;
+}
+
+.studio-welcome-brand {
+  flex: none;
+  margin: 0 12px 33px 30px;
+  color: #fff;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.studio-welcome-brand b { display:block; font-size:13px; font-weight:600; }
+.studio-welcome-brand strong { display:block; margin-top:10px; font-size:40px; font-weight:500; line-height:1.1; }
+
+.studio-welcome-brand span {
+  display: block;
+  margin-top: 4px;
+  color: #808080;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.studio-welcome-links {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.studio-welcome-links button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: calc(100% - 1px);
+  height: 48px;
+  padding: 0 12px 0 20px;
+  border: 0;
+  border-radius: 0;
+  color: #ccc;
+  background: transparent;
+  font-size: 14px;
+  text-align: left;
+}
+
+.studio-welcome-links button:hover {
+  background: #363636;
+  color: #fff;
+}
+
+.studio-welcome-open { display:flex; align-items:center; min-width:0; }
+.studio-welcome-open [data-welcome-action=open] { flex:1; min-width:0; }
+.studio-welcome-open .welcome-open-options { flex:0 0 28px; justify-content:center; padding:0; }
+.studio-welcome-links #welcome-folder-option { height:auto; min-height:32px; padding:4px 10px 4px 20px; font-size:13px; }
+.studio-welcome-links #welcome-folder-option[hidden] { display:none; }
+
+.studio-welcome-links button[aria-current="page"] {
+  background: #0098ff;
+  color: #fff;
+}
+
+.studio-welcome-links button[aria-current="page"]:focus-visible {
+  outline-color: #fff;
+}
+
+.studio-welcome-icon {
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  background: var(--welcome-icon) center / contain no-repeat;
+}
+
+.studio-welcome-icon.icon-create { --welcome-icon: url("./artwork/welcome/create.png"); }
+.studio-welcome-icon.icon-learn { --welcome-icon: url("./artwork/welcome/learn.png"); }
+.studio-welcome-icon.icon-recent { --welcome-icon: url("./artwork/welcome/recent.png"); }
+.studio-welcome-icon.icon-open { --welcome-icon: url("./artwork/welcome/folder.png"); }
+
+.studio-welcome-links [aria-current="page"] .studio-welcome-icon {
+  background: #fff;
+  mask: var(--welcome-icon) center / contain no-repeat;
+}
+
+.studio-welcome-rule {
+  height: 2px;
+  margin: 0 24px;
+  background: #363636;
+}
+
+.studio-welcome-content {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0 26px;
+}
+
+.studio-welcome-content h1 {
+  flex: none;
+  min-height: 70px;
+  margin: 0;
+  padding-top: 24px;
+  color: #fff;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.studio-welcome-page {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* In v181 the scrollbar sits 15px outside the template grid. Keeping it in
+   the grid's width on Windows makes the fifth native 148px card wrap. */
+@media (min-width: 1076px) {
+  .studio-welcome[data-page="create"] .studio-welcome-page {
+    margin-inline-end: -15px;
+    overflow-x: hidden;
+  }
+  .studio-welcome[data-page="create"] .studio-welcome-page > * {
+    width: min(100%, 808px);
+  }
+}
+
+.studio-welcome-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  max-width:804px;
+  gap:20px;
+}
+
+.studio-welcome .studio-welcome-blank {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  height: 152px;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #525252;
+  border-radius: 4px;
+  background: #363636;
+  text-align: left;
+}
+
+.studio-welcome-blank-image {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  border-radius: 3px 3px 0 0;
+  background-color: #525252;
+}
+
+.studio-welcome-blank-image::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background-image: image-set(url("./artwork/welcome/blank.png") 1x, url("./artwork/welcome/blank@2x.png") 2x);
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  opacity: .8;
+}
+
+.studio-welcome-blank-name {
+  flex: none;
+  display: flex;
+  align-items:center;
+  justify-content:space-between;
+  padding: 9px 10px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.studio-welcome-sharing .studio-welcome-blank-image::before {
+  background-image:image-set(url("./artwork/welcome/use_case_story_camera.png") 1x,url("./artwork/welcome/use_case_story_camera@2x.png") 2x);
+}
+.welcome-platforms { display:flex; align-items:center; gap:5px; }
+.welcome-platforms img { width:14px; height:14px; object-fit:contain; }
+.welcome-page-header { display:flex; flex:none; align-items:center; justify-content:space-between; gap:10px; min-height:70px; }
+.studio-welcome .welcome-page-header h1 { margin:0; padding:0; min-height:0; font-size:20px; transform:translateY(2px); }
+.studio-welcome:not([data-page="learn"]) .learn-create { display:none; }
+.welcome-resources { display:grid; gap:8px; margin:auto 20px 0; padding-top:20px; }
+.welcome-resources a { display:block; border:1px solid #393939; border-radius:3px; color:#eee; text-decoration:none; text-align:center; font-size:11px; line-height:20px; }
+.welcome-resources a:hover { background:#444; }
+.studio-welcome[data-page="learn"] .studio-welcome-page { margin-inline:-16px -21px; padding-inline:16px 21px; scrollbar-width:thin; scrollbar-color:#888 transparent; }
+
+.studio-welcome-blank-description {
+  display: none;
+  padding: 0 10px 10px;
+  color: #e3e3e3;
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.studio-welcome-blank:is(:hover, :focus-visible) .studio-welcome-blank-image {
+  background-color: #808080;
+}
+.studio-welcome-blank:is(:hover, :focus-visible) .studio-welcome-blank-image::before { opacity: 1; }
+.studio-welcome-blank:is(:hover, :focus-visible) .studio-welcome-blank-description { display: block; }
+
+.studio-welcome .studio-welcome-blank:hover {
+  border-color: #808080;
+  background: #363636;
+}
+
+.studio-welcome-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 100%;
+  padding: 12px 0 50px;
+  text-align: center;
+}
+
+.studio-welcome-empty h2,
+.studio-welcome-learning h2 {
+  margin: 0;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.studio-welcome-empty p { margin: 0; color: #ccc; }
+
+.studio-welcome-empty button {
+  margin-top: 6px;
+  padding: 7px 15px;
+  border: 1px solid #626262;
+  border-radius: 4px;
+  background: #444;
+}
+
+.studio-welcome-empty button:hover,
+.studio-welcome-learning a:hover { background: #4c4c4c; }
+
+.studio-welcome-column-labels,
+.studio-welcome .studio-welcome-recent-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 26px;
+  padding: 0 26px;
+  text-align: left;
+}
+
+.studio-welcome-column-labels {
+  min-height: 20px;
+  border-bottom: 1px solid #424242;
+  color: #ccc;
+  font-size: 12px;
+}
+
+.studio-welcome .studio-welcome-recent-row {
+  width: 100%;
+  height: 58px;
+  border: 0;
+  position: relative;
+  border-radius: 0;
+  background: transparent;
+}
+
+.studio-welcome .studio-welcome-recent-row:hover { background: #393939; }
+.studio-welcome-recent-row::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  inset-inline: 26px;
+  height: 1px;
+  background: var(--recent-divider, #363636);
+}
+.studio-welcome-recent-row .recent-project-details { display: grid; gap: 4px; }
+.recent-project-parent { color: #ccc; }
+.studio-welcome-recent-row time { text-align: right; }
+.studio-welcome-recent-row span,
+.studio-welcome-recent-row time { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.studio-welcome-learning h2 { margin-bottom: 12px; }
+.studio-welcome-learning h2:not(:first-child) { margin-top: 28px; }
+.studio-welcome-learning a {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  padding: 10px 14px;
+  border: 1px solid #484848;
+  border-radius: 4px;
+  color: #e3e3e3;
+  background: #363636;
+  text-decoration: none;
+}
+
+.studio-welcome-message {
+  flex: none;
+  margin-top: 12px;
+  color: #ffa7a7;
+  overflow-wrap: anywhere;
+}
+
+.studio-welcome-message[hidden] { display: none; }
+
+@media (max-width: 640px) {
+  .studio-welcome-window {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    width: 100%;
+    height: 100%;
+  }
+  .studio-welcome-sidebar {
+    padding: max(12px, env(safe-area-inset-top)) 8px 4px;
+    overflow: visible;
+  }
+  .studio-welcome-brand { display: flex; align-items: baseline; gap: 8px; margin: 0 8px 12px; font-size: 21px; }
+  .studio-welcome-brand span { margin: 0; }
+  .studio-welcome-brand strong { margin:0; font-size:20px; }
+  .welcome-resources { display:flex; margin:4px 0 0; padding:0; justify-content:flex-end; }
+  .welcome-resources a { padding-inline:5px; }
+  .welcome-page-header { min-height:55px; }
+  .studio-welcome-links { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+  .studio-welcome-rule { display: none; }
+  .studio-welcome-links button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+    height: 56px;
+    padding: 2px;
+    border-radius: 3px;
+    font-size: 12px;
+    text-align: center;
+    line-height: 1.15;
+  }
+  .studio-welcome-content { padding: 0 16px max(16px, env(safe-area-inset-bottom)); }
+  .studio-welcome-content h1 { min-height: 64px; padding-top: 18px; }
+  .studio-welcome-choices { grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); }
+}

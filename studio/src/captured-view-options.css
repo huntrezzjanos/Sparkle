@@ -1,0 +1,24 @@
+body:not(.player) .center.has-simulator-dock {
+  grid-template-columns:minmax(0,1fr) minmax(220px,27%);
+}
+.center.has-simulator-dock > :not(.studio-simulator-dock) {grid-column:1;}
+.studio-simulator-dock {
+  grid-column:2;
+  grid-row:1 / -1;
+  min-width:0;
+  min-height:0;
+  position:relative;
+  container-type:size;
+  border-left:1px solid #191919;
+  background:#363636;
+}
+.studio-simulator-dock > #device-simulator {width:var(--simulator-width,calc(100% - 16px));left:50%;right:auto;transform:translateX(-50%);}
+.studio-simulator-dock > #device-simulator.expanded {width:calc(100% - 16px);}
+.scene-stage > .studio-editor-ruler {position:absolute;inset:0;z-index:2;pointer-events:none;}
+.scene-stage > .studio-editor-ruler canvas {position:absolute;left:0;top:0;}
+.scene-stage > .studio-editor-ruler .horizontal {width:100%;height:21px;}
+.scene-stage > .studio-editor-ruler .vertical {width:21px;height:100%;}
+.studio-editor-ruler::after {content:'';position:absolute;left:0;top:0;height:20px;width:20px;background:#363636;border-right:1px solid #808080;border-bottom:1px solid #808080;}
+.scene-stage.has-editor-ruler > #device-simulator,
+.scene-stage.has-editor-ruler > .transform-tools {top:28px;}
+.scene-stage.has-editor-ruler .render-status {top:36px;left:40px;}

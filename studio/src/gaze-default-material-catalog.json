@@ -1,0 +1,119 @@
+{
+  "schema": "spark-revival.gaze-default-materials.v1",
+  "manifest_sha256": "e5c09a504333419381817829ee2781f0d59983d98e04902740c5284383b3e4b8",
+  "compiled_sha256": "5c11b3a56bad47bd35a5799f6b2cbdd927664ac461b15995a14ed22178012cdb",
+  "source_document_hashes": {
+    "observer.arproj": "5c7cb87127ce75b1722547d2ef1b33e7a601759d1af92869ad0073f85a7442be",
+    "textures/DiffuseEnvironment.texture": "87e10b56cec67b7c5bef3a31f2d8dd3ee57a51f9caa89e22490c3eb3d5e23f51",
+    "textures/PreviewEnvironment.texture": "887015e26230b9f03e98b545c5e0ebf6852288babaa987111d21977c7568404a",
+    "textures/SpecularEnvironment.texture": "0be5673e0328aa9c37332d3325e779d5ab4153aee226a03c293c245019fd1a42",
+    "textures/DiffuseEnvironment-3.texture": "8866fb89d810df2d3138f541646e70727d285bb32caf0e10c955734a21a1f5ea",
+    "textures/PreviewEnvironment-3.texture": "6f14fed9ced588323f699d2b8ee9464c7e9b46d4bb0002add24bdb571e59e2ca",
+    "textures/SpecularEnvironment-3.texture": "c780fff86be578a9cac03497985edb956881b5566f2002c73062dd7da27846e9",
+    "objects/observer/Phong737373.material": "c35c4c494d44b52abdb3407d0c97cee6057f0b8396666b24fffe3e6a944f0c6a",
+    "objects/observer/PhongFFFFFF.material": "1333d3662e4160a3b30f048c72007cd4538b99d4229469a218f54f931db6da90",
+    "materials/Standard03D500.material": "dd660fabb2b754176738097545e6c6e2463ad9eba09cf462a476ace549154fa3",
+    "materials/Standard0A00FF.material": "801e489babcbad064dc927bd516a0448ea41e54b7864a5c73567e32fd80242a3",
+    "objects/observer/Standard737373.material": "3bb44517dafe04cf099a0edd9f950bfc3c3d648d19d54cf581709aadabaf8a51",
+    "materials/StandardEBFF20.material": "56a38843d9ed1538313468edd07d95368a7c5eae9eb4439fd86f5cdf0f5d3689",
+    "materials/Cartoon7D9CFE.material": "ddb8b48e2581899e0a165c4175b76326864956036da026b0279976abf20d1b7d",
+    "materials/material0.material": "250ce7b7d6bd38bac35a155771c52c401ef462f325c1f85c4f938a4278e90486",
+    "materials/material1.material": "346b86e63935b1ed84ad1621bf54f328a4a0113896eb6278d27c49bde4111f8b",
+    "objects/dz_07/brass_dark.material": "cccd4a4c35e07ce786022fc3212fb2a1feed8c8a24ad08f509d5f204c1deef9c",
+    "objects/dz_07/brass.material": "182c3867a697089ebc810f041bffbaa1815d31b66c689f8bc84a594dd39d7631",
+    "objects/dz_07/brasslight.material": "56417e538b0a20ae45365692b83731e8d5a890f6b3493d5d6087f74ec7d9bf31",
+    "objects/dz_07/glass.material": "744d6783a008007916addbf67b923053d4988e3ba14c62fd23a0ac099d0192b6",
+    "objects/dz_07/rubber.material": "cbd117b32bbe28b406ea158022920fb30f73b85b5db71b3b6d2ec7b40dc03b8d",
+    "objects/dz_07/black_metal.material": "621c716399d6aab0950fcb0cfe59da279792f467d27a92a570f33935c073db05",
+    "objects/dz_07/white.material": "c5dd234c140415a4fc3b512407c9eae0c3a10a3261b806a71715b09b5a0a44b8",
+    "materials/material2.material": "dceaf80de6e16caece9c69b5546f09e614458f9a64b44fe91d62ae61abaad853",
+    "objects/observer/observer.object": "0763826c06f6cff97f521b60f8d991a74b8e1b69ba2c5320597e5119e7b7e131",
+    "objects/dz_07/dz_07.object": "1f9d230e1f5a0ff2df32f48ecd258b16c2b65675b10348a581de254ac623b0e3",
+    "observer.scene": "a2ac33b715926e42a7a576e90d329bea16059a8422a59b06dd9abc63fc42f997"
+  },
+  "materials": [
+    {
+      "document": "objects/observer/Phong737373.material",
+      "identifier": "dependent_material_model:11271-41ccd367-fc51-4a1b-82e8-cd3536640b1e",
+      "model": "dependent_material_model",
+      "name": "Phong737373",
+      "shading_params": {
+        "ambientFactor": 4285756275,
+        "diffuseFactor": 4285756275,
+        "emissiveFactor": 4278190080,
+        "modelName": "materialLightingParams",
+        "shininessFactor": 0,
+        "specularFactor": 4278190080
+      },
+      "compiled_lighting_enabled": true,
+      "compiled_diffuse_texture": null,
+      "compiled_multiply_mode": "alphaOnly"
+    },
+    {
+      "document": "objects/observer/PhongFFFFFF.material",
+      "identifier": "dependent_material_model:11273-41ccd367-fc51-4a1b-82e8-cd3536640b1e",
+      "model": "dependent_material_model",
+      "name": "PhongFFFFFF",
+      "shading_params": {
+        "ambientFactor": 4294967295,
+        "diffuseFactor": 4294967295,
+        "emissiveFactor": 4278190080,
+        "modelName": "materialLightingParams",
+        "shininessFactor": 0,
+        "specularFactor": 4278190080
+      },
+      "compiled_lighting_enabled": true,
+      "compiled_diffuse_texture": null,
+      "compiled_multiply_mode": "alphaOnly"
+    },
+    {
+      "document": "objects/observer/Standard737373.material",
+      "identifier": "dependent_material_model:11279-41ccd367-fc51-4a1b-82e8-cd3536640b1e",
+      "model": "dependent_material_model",
+      "name": "Standard737373",
+      "shading_params": {
+        "ambientFactor": 4285756275,
+        "diffuseFactor": 4285756275,
+        "emissiveFactor": 4278255479,
+        "modelName": "materialLightingParams",
+        "shininessFactor": 0,
+        "specularFactor": 4278190080
+      },
+      "compiled_lighting_enabled": true,
+      "compiled_diffuse_texture": null,
+      "compiled_multiply_mode": "alphaOnly"
+    },
+    {
+      "document": "materials/material0.material",
+      "identifier": "defaultMaterial:97539-41ccd367-fc51-4a1b-82e8-cd3536640b1e",
+      "model": "defaultMaterial",
+      "name": "material0",
+      "shading_params": {
+        "ambientFactor": 4294967295,
+        "diffuseFactor": 4294967295,
+        "emissiveFactor": 4278190080,
+        "modelName": "materialLightingParams",
+        "specularFactor": 4278190080
+      },
+      "compiled_lighting_enabled": null,
+      "compiled_diffuse_texture": "image_sourced_texture_model:14314-41ccd367-fc51-4a1b-82e8-cd3536640b1e",
+      "compiled_multiply_mode": "alphaOnly"
+    },
+    {
+      "document": "materials/material2.material",
+      "identifier": "defaultMaterial:65685-41ccd367-fc51-4a1b-82e8-cd3536640b1e",
+      "model": "defaultMaterial",
+      "name": "material2",
+      "shading_params": {
+        "ambientFactor": 4294903808,
+        "diffuseFactor": 4294903808,
+        "emissiveFactor": 4278255543,
+        "modelName": "materialLightingParams",
+        "specularFactor": 4278190080
+      },
+      "compiled_lighting_enabled": true,
+      "compiled_diffuse_texture": null,
+      "compiled_multiply_mode": "alphaOnly"
+    }
+  ]
+}

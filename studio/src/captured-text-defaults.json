@@ -1,0 +1,306 @@
+{
+  "3D Text": {
+    "animationMask": {
+      "position": false,
+      "rotation": false,
+      "scale": false
+    },
+    "cameraVisibility": 3,
+    "castShadow": false,
+    "depth": 10,
+    "editable": false,
+    "hidden": false,
+    "isDynamicText": false,
+    "letterSpacing": 0,
+    "lineSpacing": 0,
+    "modelName": "text_extrusion_model",
+    "name": "3dText0",
+    "outputVisibility": 3,
+    "physicsEnabled": false,
+    "receiveShadow": false,
+    "renderPass": 2,
+    "tags": [],
+    "text": "Text",
+    "transform": {
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "sx": 0.00125,
+      "sy": 0.00125,
+      "sz": 0.00125,
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "uTexCoordMode": 0,
+    "vTexCoordMode": 0
+  },
+  "2D Stack": {
+    "animationMask": {
+      "position": false,
+      "rotation": false,
+      "scale": false
+    },
+    "aspectRatioValue": 1,
+    "cameraVisibility": 3,
+    "childAlignment": 0,
+    "childDistribute": 0,
+    "direction": 1,
+    "fillMode": 0,
+    "gap": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "height": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 200
+    },
+    "hidden": false,
+    "horizontalAlignment": 1,
+    "isMaterialIdentifierEnabled": true,
+    "locksAspectRatio": false,
+    "modelName": "two_d_stack_model",
+    "name": "stack0",
+    "outputVisibility": 3,
+    "paddingBottom": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "paddingLeft": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "paddingRight": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "paddingTop": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "physicsEnabled": false,
+    "pinnedBottom": false,
+    "pinnedBottomValue": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "pinnedHorizontalCenterValue": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "pinnedLeft": true,
+    "pinnedLeftValue": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "pinnedRight": false,
+    "pinnedRightValue": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "pinnedTop": true,
+    "pinnedTopValue": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "pinnedVerticalCenterValue": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "positionX": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "positionY": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "rotation": 0,
+    "scaleX": 1,
+    "scaleY": 1,
+    "tags": [],
+    "transform": {
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "sx": 1,
+      "sy": 1,
+      "sz": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "usesFlexibleHeight": false,
+    "usesFlexibleWidth": false,
+    "verticalAlignment": 1,
+    "width": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 200
+    }
+  },
+  "2D Text": {
+    "animationMask": {
+      "position": false,
+      "rotation": false,
+      "scale": false
+    },
+    "aspectRatioValue": 1,
+    "cameraVisibility": 3,
+    "color": 4278190080,
+    "editable": false,
+    "fillMode": 0,
+    "fontSize": 40,
+    "height": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 100
+    },
+    "hidden": false,
+    "horizontalAlignment": 1,
+    "horizontalTextAlignment": 1,
+    "isDynamicText": false,
+    "isMaterialIdentifierEnabled": true,
+    "letterSpacing": 0,
+    "lineSpacing": 30,
+    "locksAspectRatio": false,
+    "modelName": "2_d_text_model",
+    "name": "2dText0",
+    "outputVisibility": 3,
+    "physicsEnabled": false,
+    "pinnedBottom": false,
+    "pinnedBottomValue": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "pinnedHorizontalCenterValue": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "pinnedLeft": true,
+    "pinnedLeftValue": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "pinnedRight": false,
+    "pinnedRightValue": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "pinnedTop": true,
+    "pinnedTopValue": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "pinnedVerticalCenterValue": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "positionX": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "positionY": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 0
+    },
+    "rotation": 0,
+    "scaleToFit": false,
+    "scaleX": 1,
+    "scaleY": 1,
+    "tags": [],
+    "text": "Text",
+    "transform": {
+      "rx": 0,
+      "ry": 0,
+      "rz": 0,
+      "sx": 1,
+      "sy": 1,
+      "sz": 1,
+      "x": 0,
+      "y": 0,
+      "z": 0
+    },
+    "usesFlexibleHeight": false,
+    "usesFlexibleWidth": false,
+    "verticalAlignment": 1,
+    "verticalTextAlignment": 1,
+    "width": {
+      "unit": {
+        "multiplier": 1,
+        "unitBase": 10
+      },
+      "value": 100
+    }
+  }
+}

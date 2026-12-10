@@ -1,0 +1,28 @@
+.material-field,.material-slot{min-height:27px;margin:3px 0;align-items:center}
+.material-field>span,.material-slot>label{overflow-wrap:anywhere}
+.material-slot{display:grid;grid-template-columns:minmax(40px,.82fr) minmax(50px,1.3fr) 23px;gap:4px}
+.material-slot select,.material-field select,.material-field input{min-width:0;max-width:100%;font:inherit}
+.material-slot .material-reveal{padding:0;width:23px;height:22px;line-height:1;text-align:center}
+.material-field input[type=color]{padding:1px;width:100%;height:22px}
+.material-field .opacity-pair{display:grid;grid-template-columns:minmax(18px,1fr) 4em auto;align-items:center;gap:3px}
+.opacity-pair input[type=range]{width:100%;padding:0}
+.opacity-pair input[type=number]{width:100%;padding:2px 4px;text-align:right;font-variant-numeric:tabular-nums;appearance:textfield}
+.opacity-pair input[type=number]::-webkit-inner-spin-button{display:none}
+.material-swatch{text-shadow:0 0 1px #fff}
+.native-tag-editor{display:flex;align-items:center;gap:4px;flex-wrap:wrap;position:relative;padding:5px;border:1px solid #505050;border-radius:3px}
+.native-tag-editor input{flex:1 1 64px;width:64px;min-width:48px}
+.native-tag-editor button{border-radius:3px;padding:2px 5px}
+.native-tag-suggestions:not([hidden]){display:flex;flex-direction:column;align-items:stretch;flex:1 0 100%;gap:2px;max-height:145px;overflow:auto}
+.native-tag-suggestions button{text-align:left}
+.camera-add{float:right;margin-left:auto;min-width:20px;line-height:16px;text-align:center}
+.camera-extraction-options{margin:3px 0 5px;padding:2px;background:#252525}
+.camera-extraction-options button{display:block;width:100%;text-align:left}
+.camera-extraction-row{display:grid;grid-template-columns:minmax(62px,1fr) minmax(0,1.5fr) 21px;align-items:center;gap:3px;min-height:24px}
+.camera-extraction-row>button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.material-texture-file-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px;align-items:center}
+.material-texture-file-row>label{min-width:0}
+.material-texture-file-row>button{padding:3px 5px;font-size:11px;white-space:nowrap}
+.material-uv-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.material-uv-pair>label.spark-field{display:block;min-height:0;margin:0;padding:0}
+.material-uv-pair label>span{display:none}
+.material-uv-pair input{box-sizing:border-box;width:100%}

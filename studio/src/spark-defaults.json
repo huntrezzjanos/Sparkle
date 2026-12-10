@@ -1,0 +1,1065 @@
+{
+  "document": {
+    "allowYogaMigration": true,
+    "cameraFar": 50,
+    "cameraNear": 0.009999999776482582,
+    "children": [
+      {
+        "identifier": "fonts:11-$DOCUMENT_UUID",
+        "modelName": "fonts"
+      },
+      {
+        "identifier": "textures:13-$DOCUMENT_UUID",
+        "modelName": "textures"
+      },
+      {
+        "identifier": "materials:15-$DOCUMENT_UUID",
+        "modelName": "materials"
+      },
+      {
+        "identifier": "prefabs:17-$DOCUMENT_UUID",
+        "modelName": "prefabs"
+      },
+      {
+        "identifier": "3_d_objects_model:19-$DOCUMENT_UUID",
+        "modelName": "3_d_objects_model"
+      },
+      {
+        "animationMask": {
+          "position": false,
+          "rotation": false,
+          "scale": false
+        },
+        "cameraVisibility": 3,
+        "children": [
+          {
+            "animationMask": {
+              "position": false,
+              "rotation": false,
+              "scale": false
+            },
+            "cameraVisibility": 3,
+            "children": [
+              {
+                "animationMask": {
+                  "position": false,
+                  "rotation": false,
+                  "scale": false
+                },
+                "cameraVisibility": 3,
+                "children": [
+                  {
+                    "animationMask": {
+                      "position": false,
+                      "rotation": false,
+                      "scale": false
+                    },
+                    "cameraVisibility": 3,
+                    "children": [
+                      {
+                        "animationMask": {
+                          "position": false,
+                          "rotation": false,
+                          "scale": false
+                        },
+                        "cameraVisibility": 3,
+                        "color": 4294967295,
+                        "hidden": false,
+                        "identifier": "ambient_light_source_model:93-$DOCUMENT_UUID",
+                        "intensity": 0.20000000298023224,
+                        "layerIdentifier": "layer0",
+                        "modelName": "ambient_light_source_model",
+                        "name": "ambientLight0",
+                        "outputVisibility": 3,
+                        "physicsEnabled": false,
+                        "tags": [],
+                        "transform": {
+                          "rx": 0,
+                          "ry": 0,
+                          "rz": 0,
+                          "sx": 1,
+                          "sy": 1,
+                          "sz": 1,
+                          "x": 0,
+                          "y": 0,
+                          "z": 0
+                        }
+                      },
+                      {
+                        "animationMask": {
+                          "position": false,
+                          "rotation": false,
+                          "scale": false
+                        },
+                        "cameraVisibility": 3,
+                        "castShadow": false,
+                        "color": 4294967295,
+                        "hidden": false,
+                        "identifier": "directional_light_source_model:95-$DOCUMENT_UUID",
+                        "intensity": 0.800000011920929,
+                        "layerIdentifier": "layer0",
+                        "modelName": "directional_light_source_model",
+                        "name": "directionalLight0",
+                        "outputVisibility": 3,
+                        "physicsEnabled": false,
+                        "shadowBias": 0,
+                        "shadowFrustumDepth": 1,
+                        "shadowFrustumSize": 0.5,
+                        "shadowNear": 0.05,
+                        "shadowSoftness": 0,
+                        "shadowStrength": 1,
+                        "shadowTextureSize": 256,
+                        "tags": [],
+                        "transform": {
+                          "rx": -0.7853981633974483,
+                          "ry": 0.08726646259971647,
+                          "rz": 0,
+                          "sx": 1,
+                          "sy": 1,
+                          "sz": 1,
+                          "x": 0.03,
+                          "y": 0.25,
+                          "z": 0.3
+                        }
+                      }
+                    ],
+                    "hidden": false,
+                    "identifier": "focalDistance:85-$DOCUMENT_UUID",
+                    "layerIdentifier": "layer0",
+                    "modelName": "focalDistance",
+                    "name": "Focal Distance",
+                    "outputVisibility": 3,
+                    "physicsEnabled": false,
+                    "tags": [],
+                    "transform": {
+                      "rx": 0,
+                      "ry": 0,
+                      "rz": 0,
+                      "sx": 1,
+                      "sy": 1,
+                      "sz": 1,
+                      "x": 0,
+                      "y": 0,
+                      "z": -0.5361266732215881
+                    }
+                  }
+                ],
+                "hidden": false,
+                "identifier": "camera:83-$DOCUMENT_UUID",
+                "layerIdentifier": "layer0",
+                "modelName": "camera",
+                "name": "Camera",
+                "outputVisibility": 3,
+                "physicsEnabled": false,
+                "projectionType": 0,
+                "tags": [],
+                "transform": {
+                  "rx": 0,
+                  "ry": 0,
+                  "rz": 0,
+                  "sx": 1,
+                  "sy": 1,
+                  "sz": 1,
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                },
+                "updateSource": 0
+              },
+              {
+                "animationMask": {
+                  "position": false,
+                  "rotation": false,
+                  "scale": false
+                },
+                "cameraVisibility": 3,
+                "disabled": false,
+                "hidden": false,
+                "identifier": "microphone_model:87-$DOCUMENT_UUID",
+                "layerIdentifier": "layer0",
+                "modelName": "microphone_model",
+                "name": "Microphone",
+                "outputVisibility": 3,
+                "physicsEnabled": false,
+                "previewAudioSource": 0,
+                "tags": [],
+                "transform": {
+                  "rx": 0,
+                  "ry": 0,
+                  "rz": 0,
+                  "sx": 1,
+                  "sy": 1,
+                  "sz": 1,
+                  "x": 0,
+                  "y": 0,
+                  "z": 0
+                }
+              }
+            ],
+            "hidden": false,
+            "identifier": "device:81-$DOCUMENT_UUID",
+            "layerIdentifier": "layer0",
+            "modelName": "device",
+            "name": "Device",
+            "outputVisibility": 3,
+            "physicsEnabled": false,
+            "tags": [],
+            "transform": {
+              "rx": 0,
+              "ry": 0,
+              "rz": 0,
+              "sx": 1,
+              "sy": 1,
+              "sz": 1,
+              "x": 0,
+              "y": 0,
+              "z": 0
+            }
+          }
+        ],
+        "hidden": false,
+        "identifier": "scene:21-$DOCUMENT_UUID",
+        "modelName": "scene",
+        "outputVisibility": 3,
+        "physicsEnabled": false,
+        "tags": [],
+        "transform": {
+          "rx": 0,
+          "ry": 0,
+          "rz": 0,
+          "sx": 1,
+          "sy": 1,
+          "sz": 1,
+          "x": 0,
+          "y": 0,
+          "z": 0
+        }
+      },
+      {
+        "children": [
+          {
+            "color": 4287394507,
+            "generationIndex": 0,
+            "hidden": false,
+            "identifier": "layer:89-$DOCUMENT_UUID",
+            "modelName": "layer",
+            "name": "layer0"
+          }
+        ],
+        "identifier": "layers:23-$DOCUMENT_UUID",
+        "modelName": "layers"
+      },
+      {
+        "identifier": "animations_model:25-$DOCUMENT_UUID",
+        "modelName": "animations_model"
+      },
+      {
+        "identifier": "asset_collections_model:27-$DOCUMENT_UUID",
+        "modelName": "asset_collections_model"
+      },
+      {
+        "identifier": "neural_networks_model:29-$DOCUMENT_UUID",
+        "modelName": "neural_networks_model"
+      },
+      {
+        "identifier": "components_model:31-$DOCUMENT_UUID",
+        "modelName": "components_model"
+      },
+      {
+        "identifier": "patch_editor_data_model:35-$DOCUMENT_UUID",
+        "modelName": "patch_editor_data_model"
+      },
+      {
+        "identifier": "patch_assets_model:37-$DOCUMENT_UUID",
+        "modelName": "patch_assets_model"
+      },
+      {
+        "identifier": "render_passes_model:39-$DOCUMENT_UUID",
+        "modelName": "render_passes_model"
+      },
+      {
+        "identifier": "shaders:41-$DOCUMENT_UUID",
+        "modelName": "shaders"
+      },
+      {
+        "children": [
+          {
+            "identifier": "script_bridging_variables_model:45-$DOCUMENT_UUID",
+            "modelName": "script_bridging_variables_model"
+          }
+        ],
+        "identifier": "scripts_model:43-$DOCUMENT_UUID",
+        "modelName": "scripts_model"
+      },
+      {
+        "identifier": "node_packages_model:47-$DOCUMENT_UUID",
+        "modelName": "node_packages_model"
+      },
+      {
+        "excludeDuringExport": false,
+        "excludeFromPackage": false,
+        "identifier": "bundled_packages_model:49-$DOCUMENT_UUID",
+        "modelName": "bundled_packages_model"
+      },
+      {
+        "identifier": "internal_sounds_model:51-$DOCUMENT_UUID",
+        "modelName": "internal_sounds_model"
+      },
+      {
+        "basicCompressionAccuracy": 2,
+        "basicCompressionFormat": 0,
+        "basicCompressionMethod": 0,
+        "basicSmartQuality": 100,
+        "basicSmartTextureTargetSizeLimit": 0,
+        "etcCompressionAccuracy": 2,
+        "etcCompressionFormat": 0,
+        "etcSmartQuality": 100,
+        "etcSmartTextureTargetSizeLimit": 0,
+        "globalCompressionDefaultOn": true,
+        "globalSmartQuality": 75,
+        "globalSmartTextureTargetSizeLimit": 0,
+        "identifier": "exportConfig:53-$DOCUMENT_UUID",
+        "modelName": "exportConfig",
+        "pvrCompressionAccuracy": 2,
+        "pvrCompressionFormat": 0,
+        "pvrSmartQuality": 100,
+        "pvrSmartTextureTargetSizeLimit": 0,
+        "useDitheringForEtc": false,
+        "useDitheringForPvr": false,
+        "useSmartCompressionGlobally": true
+      },
+      {
+        "additionalEnabledChanges": [],
+        "assistantAppIDs": [
+          "2320137961422959"
+        ],
+        "assistantClientToken": null,
+        "assistantIncludeInDevelopmentArtifacts": false,
+        "assistantQuickTestEnabled": true,
+        "assistantStorageEnabled": true,
+        "assistantUseWit": false,
+        "audioEnableAudioGraphComponents": false,
+        "audioEnableAudioTransformationsApi": false,
+        "bodyTrackingMinVersion": 101,
+        "cameraControlDefaultCameraFacing": 0,
+        "dynamicTextAltitude": false,
+        "dynamicTextDate": false,
+        "dynamicTextLocation": false,
+        "dynamicTextTranslation": false,
+        "dynamicTextWeather": false,
+        "effectDisablesAudioPreview": false,
+        "effectDisablesMicrophone": false,
+        "effectForceAsyncScripting": false,
+        "effectForcesSynchronousScripting": false,
+        "effectHasAmbientAudio": false,
+        "effectHasAudioGraphApi": false,
+        "effectHasTriggeredAudio": false,
+        "effectImageAntiAliasingEdgeSharpness": 0.5,
+        "effectImageAntiAliasingEdgeThreshold": 0.5,
+        "effectImageAntiAliasingTechnique": 0,
+        "effectRecordingFromMic": false,
+        "effectUses4KTextures": false,
+        "effectUsesAnimationPlaybackController": false,
+        "effectUsesAnimationScriptingModule": false,
+        "effectUsesAppLauncher": false,
+        "effectUsesAssistant": false,
+        "effectUsesAudio": false,
+        "effectUsesAudioLegacyMicFork": false,
+        "effectUsesAudioMixer": false,
+        "effectUsesAudioSpatialEmitter": false,
+        "effectUsesAudioTimestamps": false,
+        "effectUsesAugmentControl": false,
+        "effectUsesAugmentGrouping": false,
+        "effectUsesAugmentSizeControl": false,
+        "effectUsesAutomaticAlphaSort": false,
+        "effectUsesAutomaticInstructions": true,
+        "effectUsesBlockModulesConfigExtras": false,
+        "effectUsesBlocks": false,
+        "effectUsesBlocksDownloadable": false,
+        "effectUsesBlocksScripting": false,
+        "effectUsesBodyTracking": false,
+        "effectUsesBodyTracking2DKeyPoints": false,
+        "effectUsesBoundingBoxScripting": false,
+        "effectUsesBoundingBoxUtilities": false,
+        "effectUsesCameraControl": false,
+        "effectUsesCameraInfoScriptingModule": false,
+        "effectUsesCameraShare": false,
+        "effectUsesComponentEvaluation": false,
+        "effectUsesComposedLocally": false,
+        "effectUsesComposedMaterial": false,
+        "effectUsesControllers": false,
+        "effectUsesCustomEngineSDK": false,
+        "effectUsesCustomFonts": false,
+        "effectUsesCustomMaterial": false,
+        "effectUsesCustomMaterialAndShaderCodeAsset": false,
+        "effectUsesCustomPipeline": false,
+        "effectUsesDSP": false,
+        "effectUsesDate": false,
+        "effectUsesDebugPatch": false,
+        "effectUsesDeltaTime": false,
+        "effectUsesDepth": false,
+        "effectUsesDepthData": false,
+        "effectUsesDepthShaderRead": false,
+        "effectUsesDeviceMotion": false,
+        "effectUsesDiagnosticsScriptingModule": false,
+        "effectUsesDirectionalLightEstimation": false,
+        "effectUsesDspAudioAnalyzer": false,
+        "effectUsesDspBitCrusher": false,
+        "effectUsesDspCompressor": false,
+        "effectUsesDspDelay": false,
+        "effectUsesDspDenoiser": false,
+        "effectUsesDspDistortion": false,
+        "effectUsesDspEnergyMeter": false,
+        "effectUsesDspModulator": false,
+        "effectUsesDspParametricEqualizer": false,
+        "effectUsesDspPitchShifter": false,
+        "effectUsesDspReverb": false,
+        "effectUsesDspVocoder": false,
+        "effectUsesDynamicInstructions": false,
+        "effectUsesDynamicScriptProperties": false,
+        "effectUsesDynamicText": false,
+        "effectUsesEmbeddedVideo": false,
+        "effectUsesEnvironmentTexturePatch": false,
+        "effectUsesExperienceControl": false,
+        "effectUsesExternalBlocks": false,
+        "effectUsesExternalFonts": false,
+        "effectUsesExternalMusicSelection": false,
+        "effectUsesExternalTextures": false,
+        "effectUsesExternalTexturesAudio": false,
+        "effectUsesExternalVideo": false,
+        "effectUsesExternalVideoStream": false,
+        "effectUsesFBA": false,
+        "effectUsesFaceDistortion": false,
+        "effectUsesFaceExpression52Blendshapes": false,
+        "effectUsesFaceExpressionExperimental": false,
+        "effectUsesFaceExpressionFitting": false,
+        "effectUsesFaceExtraction": false,
+        "effectUsesFaceTracker": false,
+        "effectUsesFaceTracker3D": true,
+        "effectUsesFaceTracker96": false,
+        "effectUsesFaceTrackingScripting2D": false,
+        "effectUsesFaceTrueScale": false,
+        "effectUsesFaceWave": false,
+        "effectUsesFacialExpressionRecognition": false,
+        "effectUsesFacialGestureRecognition": false,
+        "effectUsesFieldOfView": false,
+        "effectUsesFingerTracking": false,
+        "effectUsesFonts": false,
+        "effectUsesFormFactor": false,
+        "effectUsesFrameBrightness": false,
+        "effectUsesGalleryPicker": false,
+        "effectUsesGenericML": false,
+        "effectUsesGlobalTransform": false,
+        "effectUsesGlslEs300Features": false,
+        "effectUsesGltfPbrShader": false,
+        "effectUsesGraphQL": false,
+        "effectUsesHairSegmentation": false,
+        "effectUsesHalfFloatRenderPass": false,
+        "effectUsesHandGestureKeypoints": false,
+        "effectUsesHandTracker": false,
+        "effectUsesHapticFeedback": false,
+        "effectUsesHeadsetInfo": false,
+        "effectUsesHmdNetworkingAPI": false,
+        "effectUsesI18n": false,
+        "effectUsesIdTracker": false,
+        "effectUsesImageAntiAliasing": false,
+        "effectUsesImageAssets": false,
+        "effectUsesImageBasedLighting": false,
+        "effectUsesInstruction": true,
+        "effectUsesIntent": false,
+        "effectUsesInterEffectLinking": false,
+        "effectUsesInternalScriptingAPI": false,
+        "effectUsesIrisTracking": false,
+        "effectUsesJavaScript": false,
+        "effectUsesJavaScriptRuntimeForPatches": false,
+        "effectUsesJavaScriptScripting": false,
+        "effectUsesJavaScriptShaders": false,
+        "effectUsesJavascriptToPatchesBridging": false,
+        "effectUsesLayers": false,
+        "effectUsesLocale": false,
+        "effectUsesLocation": false,
+        "effectUsesLocationAirportData": false,
+        "effectUsesMaterialsScriptingModule": false,
+        "effectUsesMaxParticipants": false,
+        "effectUsesMicrophone": false,
+        "effectUsesMovingTargetTracking": false,
+        "effectUsesMultipeer": false,
+        "effectUsesMultipeerMessaging": false,
+        "effectUsesMultiplane": false,
+        "effectUsesMultiplayer": false,
+        "effectUsesMultipleRenderTargets": false,
+        "effectUsesMusic": false,
+        "effectUsesNativeUIControl": false,
+        "effectUsesNativeUIControlEditableText": false,
+        "effectUsesNativeUIControlEditableTextExitCB": false,
+        "effectUsesNativeUIControlPicker": false,
+        "effectUsesNativeUIControlPickerRemoteImages": false,
+        "effectUsesNativeUIControlRawTextInput": false,
+        "effectUsesNativeUIControlSlider": false,
+        "effectUsesNativeUIControlSliderTypeColor": false,
+        "effectUsesNetworking": false,
+        "effectUsesNetworkingScriptAPI": false,
+        "effectUsesObjectCapture": false,
+        "effectUsesObjectTracking": false,
+        "effectUsesOpticalFlow": false,
+        "effectUsesOpusCodec": false,
+        "effectUsesOverlayOutput": false,
+        "effectUsesPBRMaterial": false,
+        "effectUsesParticipant": false,
+        "effectUsesParticleSystem": false,
+        "effectUsesPeerOutput": false,
+        "effectUsesPeerVideoStream": false,
+        "effectUsesPermissions": false,
+        "effectUsesPersistence": false,
+        "effectUsesPersistenceCaptureScope": false,
+        "effectUsesPersistenceSharedScope": false,
+        "effectUsesPersonalization": false,
+        "effectUsesPhysics": false,
+        "effectUsesPhysicsSync": false,
+        "effectUsesPlaneTrackerTrackTextureAPI": false,
+        "effectUsesPlatformEvents": false,
+        "effectUsesPlatformEventsDocumentScoped": false,
+        "effectUsesPlatformFunctions": false,
+        "effectUsesPlatformTextures": false,
+        "effectUsesPlaybackInfo": false,
+        "effectUsesPortalPose": false,
+        "effectUsesPreciseLocation": false,
+        "effectUsesPrefabScriptingModule": false,
+        "effectUsesPreviewCaptureOutputs": false,
+        "effectUsesRGBCameraTexture": false,
+        "effectUsesRTRMapping": false,
+        "effectUsesRandomScriptingModule": false,
+        "effectUsesReactiveScriptingModule": false,
+        "effectUsesRealScaleEstimation": false,
+        "effectUsesRealScaleEstimationWithFallback": false,
+        "effectUsesRecognition": false,
+        "effectUsesRecognitionTracking": false,
+        "effectUsesRecordedSignalsForSamplers": false,
+        "effectUsesRemote3DModels": false,
+        "effectUsesRemoteMaps": false,
+        "effectUsesRenderPasses": false,
+        "effectUsesRenderSettingsHigh": false,
+        "effectUsesRingTryOn": false,
+        "effectUsesRotateVector": false,
+        "effectUsesSceneDepth": false,
+        "effectUsesSceneDepthWithFallback": false,
+        "effectUsesSceneObjectTags": false,
+        "effectUsesSceneRenderPassResolutionAspectRatio": false,
+        "effectUsesSceneScriptingModule": false,
+        "effectUsesScriptAnalytics": false,
+        "effectUsesScriptingDynamicInstantiation": false,
+        "effectUsesSegmentation": false,
+        "effectUsesSegmentationType": false,
+        "effectUsesShaderCode": false,
+        "effectUsesShaderPicking": false,
+        "effectUsesShadows": false,
+        "effectUsesSkinSegmentation": false,
+        "effectUsesSkinSmoothing": false,
+        "effectUsesSpatialGesture": false,
+        "effectUsesSpatialHandTracking": false,
+        "effectUsesSplitScreen": false,
+        "effectUsesStaticTargetTracking": false,
+        "effectUsesStyleTransfer": false,
+        "effectUsesSupportedOrientations": false,
+        "effectUsesSvg": false,
+        "effectUsesSyncDomApis": false,
+        "effectUsesTargetRecognition": false,
+        "effectUsesTextAssets": false,
+        "effectUsesTextCaptions": false,
+        "effectUsesTextExtrusion": false,
+        "effectUsesTexturesScriptingModule": false,
+        "effectUsesTimeScriptingModule": false,
+        "effectUsesToasterTracking": false,
+        "effectUsesTouchGestures": false,
+        "effectUsesTwoDimensionalText": false,
+        "effectUsesTypeScript": false,
+        "effectUsesUiCore": false,
+        "effectUsesUiPlanarBackend": false,
+        "effectUsesUnifiedTargetTracking": false,
+        "effectUsesUnitsScriptingModule": false,
+        "effectUsesVariadicMath": false,
+        "effectUsesVertexTextureFetch": false,
+        "effectUsesVisualShaders": false,
+        "effectUsesVisualShadersSdf": false,
+        "effectUsesVoiceInteraction": false,
+        "effectUsesWarpPostProcessor": false,
+        "effectUsesWarpPreProcessor": false,
+        "effectUsesWarpSmoothing": true,
+        "effectUsesWeather": false,
+        "effectUsesWebPTexture": false,
+        "effectUsesWebsockets": false,
+        "effectUsesWorldTracker": false,
+        "effectUsesWorldTrackerEnvironmentLight": false,
+        "effectUsesWorldTrackerJSAPI": false,
+        "effectUsesWorldTrackingWorldMap": false,
+        "effectUsesWorldUnderstanding": false,
+        "effectUsesWorldUnderstandingV2": false,
+        "effectUsesWriteableSignalSource": false,
+        "engineSDKVersion": "171.0",
+        "externalTexturesWhitelistedDomains": [],
+        "faceExpressionFittingMinVersion": 15,
+        "faceExpressionFittingRTRRetargetingMinVersion": 1,
+        "faceTrackerIsEnabled": false,
+        "faceTrackerMaxFaces": 1,
+        "faceTrackerMinVersion": 10,
+        "facewaveMinVersion": 1,
+        "hairSegmentationMinVersion": 1,
+        "handTrackerMaxHands": 2,
+        "handTrackerMinVersion": 3,
+        "identifier": "manifest:55-$DOCUMENT_UUID",
+        "instructionFindAnImageBackCameraEnabled": true,
+        "instructionFindAnImageFrontCameraEnabled": true,
+        "instructionFindBodyBackCameraEnabled": true,
+        "instructionFindBodyFrontCameraEnabled": true,
+        "instructionFindFaceBackCameraEnabled": true,
+        "instructionFindFaceFrontCameraEnabled": true,
+        "instructionFindHandBackCameraEnabled": false,
+        "instructionFindHandFrontCameraEnabled": false,
+        "instructionFindPersonBackCameraEnabled": true,
+        "instructionFindPersonFrontCameraEnabled": true,
+        "instructionTokens": null,
+        "interEffectLinkingEffectIds": null,
+        "internalScriptingAPIDelay": false,
+        "internalScriptingAPIDeprecatedParticles": false,
+        "internalScriptingAPIEventStream": false,
+        "internalScriptingAPIExperimentalCameraInfo": false,
+        "internalScriptingAPIGlobalTransform": false,
+        "manuallyEnabledItemsIds": [
+          "effectUsesInstruction"
+        ],
+        "maxParticipantsCount": 0,
+        "modelName": "manifest",
+        "multiclassSegmentationMinVersion": 3004,
+        "objectTrackerMaxObjects": 1,
+        "persistenceWhitelistedKeys": null,
+        "personalizationSpecialOccasion": 0,
+        "platformUsage": {},
+        "recognitionMinVersion": 2,
+        "ringTryOnMinVersion": 1,
+        "sceneDepthMinVersion": 1,
+        "sceneDepthWithFallbackMinVersion": 1,
+        "segmentationMinVersion": 2,
+        "shaderPostProcessor": false,
+        "shaderPreProcessor": false,
+        "supportsLandscape": false,
+        "supportsPortrait": true,
+        "supportsWildcardDomainsWhitelisting": false,
+        "targetRecognitionMinVersion": 2,
+        "touchGesturesSupportsLongPress": false,
+        "touchGesturesSupportsPan": false,
+        "touchGesturesSupportsPinch": false,
+        "touchGesturesSupportsRawTouch": false,
+        "touchGesturesSupportsRotate": false,
+        "touchGesturesSupportsTap": false,
+        "whitelistedDomains": null,
+        "witAppId": null,
+        "witClientToken": null,
+        "worldTrackerBackCameraEnabled": true,
+        "worldTrackerFrontCameraEnabled": true,
+        "worldTrackerMode": 0,
+        "worldTrackerUsesFaceTracker": false
+      },
+      {
+        "identifier": "asset_attributions_model:57-$DOCUMENT_UUID",
+        "modelName": "asset_attributions_model"
+      },
+      {
+        "identifier": "licenses_model:59-$DOCUMENT_UUID",
+        "modelName": "licenses_model"
+      },
+      {
+        "identifier": "playback_controllers_model:61-$DOCUMENT_UUID",
+        "modelName": "playback_controllers_model"
+      },
+      {
+        "identifier": "block_documents_model:63-$DOCUMENT_UUID",
+        "modelName": "block_documents_model"
+      },
+      {
+        "identifier": "target:65-$DOCUMENT_UUID",
+        "modelName": "target",
+        "targetPlatforms": [
+          "facebook",
+          "instagram"
+        ],
+        "targetUseCases": [
+          "STORIES"
+        ]
+      },
+      {
+        "identifier": "block_instances_model:67-$DOCUMENT_UUID",
+        "modelName": "block_instances_model"
+      },
+      {
+        "identifier": "vectorImages:69-$DOCUMENT_UUID",
+        "modelName": "vectorImages"
+      },
+      {
+        "identifier": "sounds:71-$DOCUMENT_UUID",
+        "modelName": "sounds"
+      },
+      {
+        "identifier": "color_luts_data_model:77-$DOCUMENT_UUID",
+        "modelName": "color_luts_data_model"
+      },
+      {
+        "forceStrictModeCompilation": true,
+        "identifier": "scripting_config_model:79-$DOCUMENT_UUID",
+        "isStrictModeChangeable": false,
+        "modelName": "scripting_config_model"
+      },
+      {
+        "identifier": "generic_m_l_models_model:183933-$SOURCE_UUID_4",
+        "modelName": "generic_m_l_models_model"
+      },
+      {
+        "identifier": "text_files_model:161267-$SOURCE_UUID_2",
+        "modelName": "text_files_model"
+      },
+      {
+        "identifier": "assistant_model:168059-$SOURCE_UUID_5",
+        "modelName": "assistant_model"
+      },
+      {
+        "identifier": "form_factor_settings_model:210157-$SOURCE_UUID_1",
+        "modelName": "form_factor_settings_model"
+      },
+      {
+        "identifier": "landmark_assets_model:210221-$SOURCE_UUID_0",
+        "modelName": "landmark_assets_model"
+      },
+      {
+        "identifier": "patch_graphs_model:26196-$SOURCE_UUID_3",
+        "modelName": "patch_graphs_model"
+      }
+    ],
+    "creatorFileVersion": {
+      "dev": 0,
+      "patch": 0,
+      "prod": 181
+    },
+    "creatorIdentifier": "Infilteriterations.Revival",
+    "creatorPlatform": "macosx",
+    "documentType": 0,
+    "identifier": "document:9-$DOCUMENT_UUID",
+    "measurementUnit": 0,
+    "modelName": "document",
+    "name": "Effect",
+    "objects": [],
+    "projectFormatType": 0,
+    "usingPatchesV2": true,
+    "version": {
+      "dev": 0,
+      "patch": 0,
+      "prod": 171
+    },
+    "visual_programming": {
+      "graphs": [
+        {
+          "identifier": "patch_graph:91-$DOCUMENT_UUID",
+          "modelName": "patch_graph"
+        }
+      ]
+    }
+  },
+  "objects": {
+    "plane": {
+      "modelName": "plane",
+      "animationMask": {"position": false, "rotation": false, "scale": false},
+      "castShadow": false,
+      "hidden": false,
+      "horizontalSpacing": 0,
+      "isMaterialIdentifierEnabled": false,
+      "materialIdentifier": "",
+      "physicsEnabled": false,
+      "receiveShadow": false,
+      "tags": [],
+      "textureHeight": 0.1,
+      "textureWidth": 0.1,
+      "transform": {"rx": 0, "ry": 0, "rz": 0, "sx": 1, "sy": 1, "sz": 1, "x": 0, "y": 0, "z": 0},
+      "verticalSpacing": 0
+    },
+    "facetracker": {
+      "animationMask": {
+        "position": false,
+        "rotation": false,
+        "scale": false
+      },
+      "cameraVisibility": 3,
+      "faceId": 0,
+      "hidden": false,
+      "modelName": "facetracker",
+      "outputVisibility": 3,
+      "physicsEnabled": false,
+      "tags": [],
+      "transform": {
+        "rx": 0,
+        "ry": 0,
+        "rz": 0,
+        "sx": 1,
+        "sy": 1,
+        "sz": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      }
+    },
+    "facehigh": {
+      "animationMask": {
+        "position": false,
+        "rotation": false,
+        "scale": false
+      },
+      "cameraVisibility": 3,
+      "castShadow": false,
+      "drawHalo": false,
+      "eyesMode": 3,
+      "faceDistortionMode": 1,
+      "faceId": 0,
+      "faceMeshResolution": 2,
+      "hidden": false,
+      "isMaterialIdentifierEnabled": true,
+      "modelName": "facehigh",
+      "mouthMode": 3,
+      "outputVisibility": 3,
+      "physicsEnabled": false,
+      "receiveShadow": false,
+      "renderPass": 2,
+      "tags": [],
+      "transform": {
+        "rx": 0,
+        "ry": 0,
+        "rz": 0,
+        "sx": 1,
+        "sy": 1,
+        "sz": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      }
+    },
+    "rectangle_model": {
+      "animationMask": {
+        "position": false,
+        "rotation": false,
+        "scale": false
+      },
+      "aspectRatioValue": 1,
+      "cameraVisibility": 3,
+      "fillMode": 0,
+      "height": {
+        "unit": {
+          "multiplier": 1,
+          "unitBase": 10
+        },
+        "value": 667
+      },
+      "hidden": false,
+      "horizontalAlignment": 1,
+      "isMaterialIdentifierEnabled": false,
+      "locksAspectRatio": false,
+      "modelName": "rectangle_model",
+      "outputVisibility": 3,
+      "physicsEnabled": false,
+      "pinnedBottom": false,
+      "pinnedBottomValue": {
+        "unit": {
+          "multiplier": 1,
+          "unitBase": 10
+        },
+        "value": 0
+      },
+      "pinnedHorizontalCenterValue": {
+        "unit": {
+          "multiplier": 1,
+          "unitBase": 20
+        },
+        "value": 0
+      },
+      "pinnedLeft": false,
+      "pinnedLeftValue": {
+        "unit": {
+          "multiplier": 1,
+          "unitBase": 10
+        },
+        "value": 0
+      },
+      "pinnedRight": false,
+      "pinnedRightValue": {
+        "unit": {
+          "multiplier": 1,
+          "unitBase": 10
+        },
+        "value": 0
+      },
+      "pinnedTop": false,
+      "pinnedTopValue": {
+        "unit": {
+          "multiplier": 1,
+          "unitBase": 10
+        },
+        "value": 0
+      },
+      "pinnedVerticalCenterValue": {
+        "unit": {
+          "multiplier": 1,
+          "unitBase": 20
+        },
+        "value": 0
+      },
+      "positionX": {
+        "unit": {
+          "multiplier": 1,
+          "unitBase": 10
+        },
+        "value": 0
+      },
+      "positionY": {
+        "unit": {
+          "multiplier": 1,
+          "unitBase": 10
+        },
+        "value": 0
+      },
+      "rotation": 0,
+      "scaleX": 1,
+      "scaleY": 1,
+      "tags": [],
+      "transform": {
+        "rx": 0,
+        "ry": 0,
+        "rz": 0,
+        "sx": 1,
+        "sy": 1,
+        "sz": 1,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "usesFlexibleHeight": false,
+      "usesFlexibleWidth": false,
+      "verticalAlignment": 1,
+      "width": {
+        "unit": {
+          "multiplier": 1,
+          "unitBase": 10
+        },
+        "value": 375
+      }
+    },
+    "composition_model": {
+      "animationMask": {
+        "position": false,
+        "rotation": false,
+        "scale": false
+      },
+      "cameraVisibility": 3,
+      "height": 667,
+      "hidden": false,
+      "modelName": "composition_model",
+      "outputVisibility": 3,
+      "physicsEnabled": false,
+      "sizingMode": 0,
+      "spaceMode": 0,
+      "tags": [],
+      "transform": {
+        "rx": 0,
+        "ry": 0,
+        "rz": 0,
+        "sx": 0.0007496252073906362,
+        "sy": 0.0007496252073906362,
+        "sz": 0.0007496252073906362,
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "width": 375
+    },
+    "sceneObject": {
+      "modelName": "sceneObject",
+      "animationMask": {"position": false, "rotation": false, "scale": false},
+      "hidden": false,
+      "physicsEnabled": false,
+      "shapeType": 0,
+      "shapeColor": 4286611584,
+      "tags": [],
+      "transform": {"rx": 0, "ry": 0, "rz": 0, "sx": 1, "sy": 1, "sz": 1, "x": 0, "y": 0, "z": 0}
+    },
+    "cameraTexture": {
+      "modelName": "cameraTexture"
+    },
+    "defaultMaterial": {
+      "alphaTestEnabled": false,
+      "alphaTestThreshold": 0,
+      "blendMode": 5,
+      "colorEncoding": 0,
+      "cullMode": 0,
+      "diffuseFactor": 4294967295,
+      "diffuseTextureTransform": {
+        "offsetU": 0,
+        "offsetV": 0,
+        "rotation": 0,
+        "scaleU": 1,
+        "scaleV": 1
+      },
+      "doubleSided": false,
+      "emissiveEnabled": false,
+      "emissiveFactor": 4278190080,
+      "emissiveTextureTransform": {
+        "offsetU": 0,
+        "offsetV": 0,
+        "rotation": 0,
+        "scaleU": 1,
+        "scaleV": 1
+      },
+      "importIssues": {},
+      "invertMultiply": false,
+      "isDiffuseTextureIdentifierEnabled": false,
+      "isEmissiveTextureIdentifierEnabled": false,
+      "isMultiplyTextureIdentifierEnabled": false,
+      "isNormalTextureIdentifierEnabled": false,
+      "isReflectiveTextureIdentifierEnabled": false,
+      "isSpecularTextureIdentifierEnabled": false,
+      "lightingEnabled": true,
+      "modelName": "defaultMaterial",
+      "multiplyMode": 2,
+      "multiplyTextureTransform": {
+        "offsetU": 0,
+        "offsetV": 0,
+        "rotation": 0,
+        "scaleU": 1,
+        "scaleV": 1
+      },
+      "normalTextureScale": 1,
+      "normalTextureTransform": {
+        "offsetU": 0,
+        "offsetV": 0,
+        "rotation": 0,
+        "scaleU": 1,
+        "scaleV": 1
+      },
+      "readDepth": true,
+      "reflectiveTextureTransform": {
+        "offsetU": 0,
+        "offsetV": 0,
+        "rotation": 0,
+        "scaleU": 1,
+        "scaleV": 1
+      },
+      "shininessFactor": 1,
+      "specularTextureTransform": {
+        "offsetU": 0,
+        "offsetV": 0,
+        "rotation": 0,
+        "scaleU": 1,
+        "scaleV": 1
+      },
+      "transparency": 1,
+      "writeDepth": true,
+      "writesToColorBufferAlpha": true,
+      "writesToColorBufferBlue": true,
+      "writesToColorBufferGreen": true,
+      "writesToColorBufferRed": true
+    }
+  }
+}

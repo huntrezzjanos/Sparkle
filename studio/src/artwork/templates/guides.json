@@ -1,0 +1,413 @@
+{
+  "3danimatedposter": {
+    "tags": [
+      {
+        "object_id": "texture:1047-d3d48b78-6a6d-41b5-bc11-10fe0972355c",
+        "tag_type": "replace"
+      },
+      {
+        "object_id": "sceneObject:94477-a11cf47a-2f52-4d95-956b-6120a80f364b",
+        "tag_type": "drag_and_drop"
+      }
+    ],
+    "steps": [
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "texture:1047-d3d48b78-6a6d-41b5-bc11-10fe0972355c",
+            "highlighted_obj_popup_message": "Right-click replaceMe and select Replace from the dropdown menu.\n\nThen select your asset to add it as a new target."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "replace_texture",
+          "trigger_replace_texture_target": "texture:1047-d3d48b78-6a6d-41b5-bc11-10fe0972355c"
+        }
+      },
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "sceneObject:94477-a11cf47a-2f52-4d95-956b-6120a80f364b",
+            "highlighted_obj_popup_message": "Import a 3D object and select it in the Assets panel. Then drag and drop it here to place it on the target.\n\nNext, select deleteMe and press delete to remove the placeholder object."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "insert_3d_object",
+          "trigger_insert_3d_object_target": "sceneObject:94477-a11cf47a-2f52-4d95-956b-6120a80f364b"
+        }
+      }
+    ]
+  },
+  "background": {
+    "tags": [
+      {
+        "object_id": "texture:119-14ff13a5-43b3-4881-ab81-f8d2bddf9509",
+        "tag_type": "replace"
+      }
+    ],
+    "steps": [
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "texture:119-14ff13a5-43b3-4881-ab81-f8d2bddf9509",
+            "highlighted_obj_popup_message": "Right-click replaceMe and select Replace from the dropdown menu.\n\nThen select your asset to add it as a new background."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "replace_texture",
+          "trigger_replace_texture_target": "texture:119-14ff13a5-43b3-4881-ab81-f8d2bddf9509"
+        }
+      }
+    ]
+  },
+  "worldobject": {
+    "tags": [
+      {
+        "object_id": "sceneObject:1509-19c62b79-8d4c-49c9-ae3f-98605ecfa30f",
+        "tag_type": "drag_and_drop"
+      }
+    ],
+    "steps": [
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "sceneObject:1509-19c62b79-8d4c-49c9-ae3f-98605ecfa30f",
+            "highlighted_obj_popup_message": "Import an asset and select it in the Assets panel. Then drag and drop it here to place it in the world.\n\nNext, select deleteMe and press delete to remove the placeholder object."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "insert_3d_object",
+          "trigger_insert_3d_object_target": "sceneObject:1509-19c62b79-8d4c-49c9-ae3f-98605ecfa30f"
+        }
+      }
+    ]
+  },
+  "facedecoration": {
+    "tags": [
+      {
+        "object_id": "sceneObject:9244-e1bcce23-f39e-4e0f-9a01-67cf19ce4542",
+        "tag_type": "drag_and_drop"
+      }
+    ],
+    "steps": [
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "sceneObject:9244-e1bcce23-f39e-4e0f-9a01-67cf19ce4542",
+            "highlighted_obj_popup_message": "Import an asset and select it in the Assets panel. Then drag and drop it here to place it on the face.\n\nNext, select deleteMe and press delete to remove the placeholder object."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "insert_3d_object",
+          "trigger_insert_3d_object_target": "sceneObject:9244-e1bcce23-f39e-4e0f-9a01-67cf19ce4542"
+        }
+      }
+    ]
+  },
+  "colorfilter": {
+    "tags": [
+      {
+        "object_id": "block_scene_object_model:13630-0e83ad4a-6ad9-4101-b0be-ef795ef3d866",
+        "tag_type": "update"
+      }
+    ],
+    "steps": [
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "block_scene_object_model:13630-0e83ad4a-6ad9-4101-b0be-ef795ef3d866",
+            "highlighted_obj_popup_message": "Select the colorFilter block."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "select",
+          "trigger_select_target": "block_scene_object_model:13630-0e83ad4a-6ad9-4101-b0be-ef795ef3d866"
+        }
+      },
+      {
+        "highlighted_obj_inspector": "block_scene_object_model:13630-0e83ad4a-6ad9-4101-b0be-ef795ef3d866",
+        "highlighted_obj_inspector_popup_message": "Adjust the inputs to customize your color filter.",
+        "trigger": {
+          "trigger_type": "update",
+          "trigger_update_target": "block_scene_object_model:13630-0e83ad4a-6ad9-4101-b0be-ef795ef3d866"
+        }
+      }
+    ]
+  },
+  "facemask": {
+    "tags": [
+      {
+        "object_id": "texture:5153-d52a168c-892a-4f5b-ba8d-0418f7a94369",
+        "tag_type": "replace"
+      }
+    ],
+    "steps": [
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "texture:5153-d52a168c-892a-4f5b-ba8d-0418f7a94369",
+            "highlighted_obj_popup_message": "Right-click replaceMe and select Replace from the dropdown menu.\n\nThen select your asset to add it as a new face mask."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "replace_texture",
+          "trigger_replace_texture_target": "texture:5153-d52a168c-892a-4f5b-ba8d-0418f7a94369"
+        }
+      }
+    ]
+  },
+  "makeup": {
+    "tags": [
+      {
+        "object_id": "block_scene_object_model:115591-4068e3ce-a194-4f19-8b33-26a6ed67ffb7",
+        "tag_type": "update"
+      }
+    ],
+    "steps": [
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "block_scene_object_model:115591-4068e3ce-a194-4f19-8b33-26a6ed67ffb7",
+            "highlighted_obj_popup_message": "Select the makeup block."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "select",
+          "trigger_select_target": "block_scene_object_model:115591-4068e3ce-a194-4f19-8b33-26a6ed67ffb7"
+        }
+      },
+      {
+        "highlighted_obj_inspector": "block_scene_object_model:115591-4068e3ce-a194-4f19-8b33-26a6ed67ffb7",
+        "highlighted_obj_inspector_popup_message": "Adjust the inputs to customize your makeup look.",
+        "trigger": {
+          "trigger_type": "update",
+          "trigger_update_target": "block_scene_object_model:115591-4068e3ce-a194-4f19-8b33-26a6ed67ffb7"
+        }
+      }
+    ]
+  },
+  "objectreveal": {
+    "tags": [
+      {
+        "object_id": "block_scene_object_model:45080-af030506-720f-40c7-8133-d391b429e8ad",
+        "tag_type": "drag_and_drop"
+      }
+    ],
+    "steps": [
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "block_scene_object_model:45080-af030506-720f-40c7-8133-d391b429e8ad",
+            "highlighted_obj_popup_message": "Import a 3D asset and select it in the Assets panel. Then drag and drop it here to place it in the portal.\n\nNext, select deleteMe and press delete to remove the placeholder object."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "insert_3d_object",
+          "trigger_insert_3d_object_target": "block_scene_object_model:45080-af030506-720f-40c7-8133-d391b429e8ad"
+        }
+      },
+      {
+        "is_simulator_highlighted": true,
+        "simulator_popup_message": "Long press the screen to make the object disappear and reappear through the portal.",
+        "trigger": {
+          "trigger_type": "click_simulator"
+        }
+      }
+    ]
+  },
+  "neckdecoration": {
+    "tags": [
+      {
+        "object_id": "sceneObject:19103-578f0362-a44d-423a-8a11-8bb0ec267d36",
+        "tag_type": "drag_and_drop"
+      }
+    ],
+    "steps": [
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "sceneObject:19103-578f0362-a44d-423a-8a11-8bb0ec267d36",
+            "highlighted_obj_popup_message": "Import an asset and select it in the Assets panel. Then drag and drop it here to place it on the neck.\n\nNext, select deleteMe and press delete to remove the placeholder object."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "insert_3d_object",
+          "trigger_insert_3d_object_target": "sceneObject:19103-578f0362-a44d-423a-8a11-8bb0ec267d36"
+        }
+      }
+    ]
+  },
+  "headdecoration": {
+    "tags": [
+      {
+        "object_id": "sceneObject18830-e1bcce23-f39e-4e0f-9a01-67cf19ce4542",
+        "tag_type": "drag_and_drop"
+      }
+    ],
+    "steps": [
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "sceneObject18830-e1bcce23-f39e-4e0f-9a01-67cf19ce4542",
+            "highlighted_obj_popup_message": "Import an asset and select it in the Assets panel. Then drag and drop it here to place it on the head.\n\nNext, select deleteMe and press delete to remove the placeholder object."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "insert_3d_object",
+          "trigger_insert_3d_object_target": "sceneObject18830-e1bcce23-f39e-4e0f-9a01-67cf19ce4542"
+        }
+      }
+    ]
+  },
+  "2dstickers": {
+    "tags": [
+      {
+        "object_id": "texture:16681-b4a3c719-b554-4afd-8f86-364e4868b361",
+        "tag_type": "replace"
+      },
+      {
+        "object_id": "texture:33453-b4a3c719-b554-4afd-8f86-364e4868b361",
+        "tag_type": "replace"
+      },
+      {
+        "object_id": "texture:33459-b4a3c719-b554-4afd-8f86-364e4868b361",
+        "tag_type": "replace"
+      }
+    ],
+    "steps": [
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "texture:16681-b4a3c719-b554-4afd-8f86-364e4868b361",
+            "highlighted_obj_popup_message": "Right-click replaceMe0 and select Replace from the dropdown menu.\n\nThen select your asset to add it as a new sticker."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "replace_texture",
+          "trigger_replace_texture_target": "texture:16681-b4a3c719-b554-4afd-8f86-364e4868b361"
+        }
+      },
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "texture:33453-b4a3c719-b554-4afd-8f86-364e4868b361",
+            "highlighted_obj_popup_message": "Right-click replaceMe1, select Replace from the dropdown menu and select another asset."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "replace_texture",
+          "trigger_replace_texture_target": "texture:33453-b4a3c719-b554-4afd-8f86-364e4868b361"
+        }
+      },
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "texture:33459-b4a3c719-b554-4afd-8f86-364e4868b361",
+            "highlighted_obj_popup_message": "Right-click replaceMe2, select Replace from the dropdown menu and select one more asset."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "replace_texture",
+          "trigger_replace_texture_target": "texture:33459-b4a3c719-b554-4afd-8f86-364e4868b361"
+        }
+      },
+      {
+        "is_simulator_highlighted": true,
+        "simulator_popup_message": "Select 1, 2 or 3 to preview your stickers.",
+        "trigger": {
+          "trigger_type": "click_simulator"
+        }
+      }
+    ]
+  },
+  "3dstickers": {
+    "tags": [
+      {
+        "object_id": "sceneObject:40937-66824d82-97a6-4f9a-af3e-ee66729eff75",
+        "tag_type": "drag_and_drop"
+      },
+      {
+        "object_id": "sceneObject:41006-66824d82-97a6-4f9a-af3e-ee66729eff75",
+        "tag_type": "drag_and_drop"
+      },
+      {
+        "object_id": "sceneObject:49655-66824d82-97a6-4f9a-af3e-ee66729eff75",
+        "tag_type": "drag_and_drop"
+      }
+    ],
+    "steps": [
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "sceneObject:40937-66824d82-97a6-4f9a-af3e-ee66729eff75",
+            "highlighted_obj_popup_message": "Import an asset and select it in the Assets panel. Then drag and drop it onto dragHere0 to place it in the world.\n\nNext, select deleteMe0 and press delete to remove the placeholder object."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "insert_3d_object",
+          "trigger_insert_3d_object_target": "sceneObject:40937-66824d82-97a6-4f9a-af3e-ee66729eff75"
+        }
+      },
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "sceneObject:41006-66824d82-97a6-4f9a-af3e-ee66729eff75",
+            "highlighted_obj_popup_message": "Import another asset, select it in the Assets panel and drag and drop it onto dragHere1.\n\nThen select deleteMe1 and press delete."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "insert_3d_object",
+          "trigger_insert_3d_object_target": "sceneObject:41006-66824d82-97a6-4f9a-af3e-ee66729eff75"
+        }
+      },
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "sceneObject:49655-66824d82-97a6-4f9a-af3e-ee66729eff75",
+            "highlighted_obj_popup_message": "Import one more asset, select it in the Assets panel and drag and drop it onto dragHere2.\n\nThen select deleteMe2 and press delete."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "insert_3d_object",
+          "trigger_insert_3d_object_target": "sceneObject:49655-66824d82-97a6-4f9a-af3e-ee66729eff75"
+        }
+      },
+      {
+        "is_simulator_highlighted": true,
+        "simulator_popup_message": "Select 1, 2 or 3 to preview your stickers.",
+        "trigger": {
+          "trigger_type": "click_simulator"
+        }
+      }
+    ]
+  },
+  "eyecolor": {
+    "tags": [
+      {
+        "object_id": "block_scene_object_model:97669-e79844c9-7f9f-4ddf-87dc-34a4888cf998",
+        "tag_type": "update"
+      }
+    ],
+    "steps": [
+      {
+        "highlighted_objects": [
+          {
+            "object_id": "block_scene_object_model:97669-e79844c9-7f9f-4ddf-87dc-34a4888cf998",
+            "highlighted_obj_popup_message": "Select the eyeColor block."
+          }
+        ],
+        "trigger": {
+          "trigger_type": "select",
+          "trigger_select_target": "block_scene_object_model:97669-e79844c9-7f9f-4ddf-87dc-34a4888cf998"
+        }
+      },
+      {
+        "highlighted_obj_inspector": "block_scene_object_model:97669-e79844c9-7f9f-4ddf-87dc-34a4888cf998",
+        "highlighted_obj_inspector_popup_message": "Adjust the inputs to customize your eye color.",
+        "trigger": {
+          "trigger_type": "update",
+          "trigger_update_target": "block_scene_object_model:97669-e79844c9-7f9f-4ddf-87dc-34a4888cf998"
+        }
+      }
+    ]
+  }
+}

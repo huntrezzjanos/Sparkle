@@ -1,0 +1,61 @@
+{
+  "schema": "spark-revival.preserved-default-materials.v1",
+  "profile": "sdk178-geordellzee",
+  "package_sha256": "e3a00f2be6b6ef18a8fb4b79e6d6f95ae16232b19d591dd4580cf85faba24485",
+  "compiled_sha256": "4f751ee3e88091ba6b162d01c774790f6618b91aa64a3a2dc0c39f37c10be66e",
+  "source_document_hashes": {
+    "materials/material0.material": "884300f8a061525ca4011cbab74a9bce9a0e315ba9aba8690bd29769868c9cee",
+    "materials/material1.material": "216d44f12428bb4d83e9398939442619d747d4bf7a095187d8234892cb61f88e",
+    "materials/material2-2.material": "9e0ae870b2c80aaf00f0eec0df0284aa59638e798c99de1ab4ef417229a5a97c",
+    "materials/material3.material": "edb2f7f2addb5ccec50c91a91c63f53e0eb90ed763cc2dc6114a6f9257e3b516",
+    "materials/Material_0.material": "969bcd5e65939f824d9311909ab1120b177e70d345b765c4e74043a0e623c476",
+    "objects/filter3RAM3LZ33/filter3RAM3LZ33.object": "ecf45d8c241faa53307fa90d8ff474ce483bb6b07da7ab593a22c20c37cfc429",
+    "objects/filter3RAM3LZ33/Image_0 - Copy.texture": "1726bf39f3ad12949d37476e56b4c48d1a0690a81648bc2cca59cd9ebc29e5c8",
+    "objects/filter3RAM3LZ33/Material.material": "7b22ad03a9eb64bca3f39648400c4000855ebabd60f2538aa65ffc2854c4eee6",
+    "objects/geordi_la_forges_visor_-_star_trek_tng/geordi_la_forges_visor_-_star_trek_tng.object": "294ea676bec1f366a0f3562606de7534e141e0c8c35d8238a91e1a00ab1a8643",
+    "objects/geordi_la_forges_visor_-_star_trek_tng/Scene_-_Root.material": "660cb99f506552328584c12ebbb03369eaf6e1e04246fb9fe2df6ddc4c769a7f",
+    "ramelzee2.arproj": "e3be929e514ecd61850217c83624239caddeceebde657ea2307ebb2ccddafd92",
+    "ramelzee2.scene": "38e30cda8e7a19201035deb2759930039d510d3838a4e2c82551962ddd08fc0f",
+    "textures/DiffuseEnvironment-2.texture": "4e0c61b4f009ac6594d2edf542fb955cc9f97ea8ca3729a74a50a85f82e030bb",
+    "textures/DiffuseEnvironment.texture": "f23c922e368b9f4c5a6131c4869dd30ac9053ee8a94899efe9ea125fbb03191c",
+    "textures/Image_0 - Copy.texture": "f1af5a14fbbfb33732c7eb22c6a543d2d6855aa827fea6abc06e127ed227ff5d",
+    "textures/PreviewEnvironment-2.texture": "f3e81fd9ea77bc9212b223a71f84bb711a7ea77d33216260c22985eab4f49e1a",
+    "textures/PreviewEnvironment.texture": "40c6068818abc83502b996cbfa3a6936c2cab4b535bada785c3c8239f31233e6",
+    "textures/SpecularEnvironment-2.texture": "beb5329b2ae05126cb4855668823c416cb71e8658942b76bcee2db6b2da42fff",
+    "textures/SpecularEnvironment.texture": "aef92325666ccfad50009963b9a178f668fdf8887bff7db54998298e4b3de250"
+  },
+  "materials": [
+    {
+      "document": "materials/material0.material",
+      "identifier": "defaultMaterial:2974-c6263ada-56f3-4b33-85c9-a639e1ea0e27",
+      "model": "defaultMaterial",
+      "name": "material0",
+      "shading_params": {
+        "ambientFactor": 4294967295,
+        "diffuseFactor": 4294967295,
+        "emissiveFactor": 4278190080,
+        "modelName": "materialLightingParams",
+        "specularFactor": 4278190080
+      },
+      "compiled_diffuse_texture": "image_sourced_texture_model:126921-2cd3b35e-fb14-4155-8ca6-023cbe3970dd"
+    },
+    {
+      "document": "objects/filter3RAM3LZ33/Material.material",
+      "identifier": "dependent_material_model:13508-c6263ada-56f3-4b33-85c9-a639e1ea0e27",
+      "model": "dependent_material_model",
+      "name": "Material",
+      "shading_params": {
+        "ambientFactor": 4291611852,
+        "diffuseFactor": 4291611852,
+        "emissiveFactor": 4286085240,
+        "modelName": "materialLightingParams",
+        "shininessFactor": 36,
+        "specularFactor": 4278190080
+      },
+      "compiled_diffuse_texture": "dependent_texture_model:13510-c6263ada-56f3-4b33-85c9-a639e1ea0e27",
+      "compiled_diffuse_file_sha256": "07f90eb25c71359793d3e085a9ba837bff12875d4a2085f193bb155d6c42b667",
+      "compiled_emissive_texture": "texture:126667-2cd3b35e-fb14-4155-8ca6-023cbe3970dd",
+      "compiled_emissive_file_sha256": "3dc6e210c8207822a389a3a54d1613cc6612999674770197b31aab76a199ff34"
+    }
+  ]
+}

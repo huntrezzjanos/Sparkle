@@ -1,0 +1,60 @@
+{
+  "schema": "spark-revival.native-eye-rest.v1",
+  "template_sha256": "f14fa13a969c4e1c6cb342b83a1f8a52f9a3f3436d178c88cef91d555c242e7f",
+  "unit": "m",
+  "indices": {
+    "left": [
+      119,
+      66
+    ],
+    "right": [
+      661,
+      608
+    ]
+  },
+  "points": {
+    "left": [
+      [
+        -0.01843198947608471,
+        0.031422361731529236,
+        -0.03663531318306923
+      ],
+      [
+        -0.046363696455955505,
+        0.03206135705113411,
+        -0.04234535992145538
+      ]
+    ],
+    "right": [
+      [
+        0.0184293445199728,
+        0.031422361731529236,
+        -0.03663531318306923
+      ],
+      [
+        0.0463610514998436,
+        0.03206135705113411,
+        -0.04234535992145538
+      ]
+    ]
+  },
+  "centers": {
+    "left": [
+      -0.03239784389734268,
+      0.03174185752868652,
+      -0.04949033260345459
+    ],
+    "right": [
+      0.032395198941230774,
+      0.03174185752868652,
+      -0.04949033260345459
+    ]
+  },
+  "wasm_sha256": "f23df4536573ca822739eb8e54b71e5d89c8d01c21808c0cc416d56b72a52515",
+  "evidence_sha256": {
+    "evidence/eyeball-template-binding-2026-11-03.json": "919d622e5568d25639baa7390660e1284ba18420a50f4dee72e484de2756c96d",
+    "evidence/eyeball-scene-scale-2026-11-03.json": "a6d7b1ac304ad6c370dc646fb94d39795c2c2ec3f445876442ff7d8cd4d2bccf",
+    "fixtures/face/native-eyeball-center-meters-2026-11-03.json": "e82c754fa5186f94c515906de81a81b96d1da7360a76e923df3e448c0cc3ed23",
+    "evidence/eyeball-center-template-native-wasm-2026-11-03.json": "e22814b01a1c750edc2f7b6dd66a6fc08286e6427a7d00b5dad7c6d057f93c28"
+  }
+}

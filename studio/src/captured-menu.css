@@ -1,0 +1,37 @@
+nav.spark-menu .menu-pop hr {
+  height:1px;
+  margin:4px 7px;
+  border:0;
+  background:#454545;
+}
+nav.spark-menu .menu-pop :is(button,a,summary):not([hidden]) {
+  position:relative;
+  padding-inline:24px 12px;
+}
+nav.spark-menu .menu-pop [aria-pressed="true"]::before {
+  content:"✓";
+  position:absolute;
+  inset-inline-start:7px;
+}
+nav.spark-menu .menu-pop kbd { color:inherit; opacity:.72; margin-inline-start:26px; font:inherit; }
+nav.spark-menu .menu-empty { display:block; padding:6px 14px; color:#999; }
+.studio-menu-dialog {
+  width:min(460px,90vw);
+  max-height:80dvh;
+  padding:0;
+  color:#ddd;
+  background:#242424;
+  border:1px solid #515151;
+  border-radius:5px;
+  box-shadow:0 12px 40px #0009;
+}
+.studio-menu-dialog::backdrop { background:#0005; }
+body:not(.player) .studio-menu-dialog > header { position:sticky; top:0; height:auto; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 12px; background:#303030; }
+.studio-menu-dialog > header h2 { margin:0; font-size:14px; }
+.studio-menu-dialog > section { padding:10px 14px; overflow-wrap:anywhere; }
+.studio-menu-dialog > section > p { margin:4px 0 9px; }
+.studio-menu-dialog > section > a { display:block; color:#9acaee; margin-block:8px; }
+.studio-menu-dialog > section > button { margin:6px 6px 2px 0; }
+.studio-menu-dialog:is([data-page="Templates"],[data-page="Tutorials"]) { width:min(900px,92vw); }
+.studio-fps { position:absolute; top:8px; left:8px; z-index:3; pointer-events:none; padding:3px 6px; background:#141414bb; color:#eee; font:12px/1.2 monospace; }
+.studio-large-font :is(.spark-menu button,.spark-menu a,.spark-menu summary,.library-panel,.library-panel button,#scene-tree,#asset-tree,.inspector,.inspector button,.inspector label,.viewport-heading,.studio-menu-dialog) { font-size:15px; }

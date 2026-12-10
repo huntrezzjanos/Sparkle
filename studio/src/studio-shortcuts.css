@@ -1,0 +1,19 @@
+.studio-shortcuts {box-sizing:border-box;display:flex;flex-direction:column;gap:0;height:100%;min-height:0;min-width:0;padding:15px 20px;color:#ccc;font:11px 'Segoe UI',sans-serif}
+.studio-shortcuts .shortcut-search {position:relative;display:block;flex:none;margin-bottom:24px}
+.studio-shortcuts .shortcut-search::before,.studio-shortcuts .shortcut-search::after {content:"";position:absolute;pointer-events:none}
+.studio-shortcuts .shortcut-search::before {left:8px;top:10px;width:7px;height:7px;border:1px solid currentColor;border-radius:50%}
+.studio-shortcuts .shortcut-search::after {left:15px;top:18px;width:5px;height:1px;background:currentColor;transform-origin:left;transform:rotate(47deg)}
+.studio-shortcuts .shortcut-search input {box-sizing:border-box;width:100%;min-height:30px;border:1px solid #2b2b2b;border-radius:4px;background:transparent;color:inherit;padding:4px 8px 4px 25px;font:inherit}
+.studio-shortcuts > .shortcut-list {flex:1;min-height:70px;overflow:auto;border:1px solid #151515;border-radius:5px}
+.studio-shortcuts .shortcut-list details {margin:0;padding:0;border:0}
+.studio-shortcuts .shortcut-list summary,.studio-shortcuts .shortcut-list button {box-sizing:border-box;width:100%;min-height:30px;border:0;padding:0 10px;background:transparent;text-align:left;color:inherit;font:inherit}
+.studio-shortcuts .shortcut-list summary {line-height:30px;cursor:pointer}
+.studio-shortcuts .shortcut-list button {display:grid;grid-template-columns:minmax(0,300px) minmax(70px,1fr);align-items:center;gap:4px;padding-left:29px;cursor:pointer}
+.studio-shortcuts .shortcut-list button > span {min-width:0;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.studio-shortcuts .shortcut-list button:focus-visible {outline:1px solid #379aff;outline-offset:-1px}
+.studio-shortcuts .shortcut-list button[aria-pressed=true] {background:#086caa;color:#fff}
+.studio-shortcuts .shortcut-list button[aria-pressed=true] > span:last-child {outline:1px solid #77bfff;padding:2px 3px;justify-self:start;min-width:58px}
+.studio-shortcuts .shortcut-warning {margin:5px 0 0;font:inherit;color:#ffcd8d}
+body:not(.player) .studio-shortcuts > footer {box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:18px;height:24px;min-height:24px;border:0;background:transparent;padding:0;color:inherit;font:inherit}
+.studio-shortcuts > footer > button {width:auto;min-height:20px;padding:2px 7px;border:0;border-radius:2px;background:#686868;color:#eee;white-space:nowrap;font:inherit}
+@media(max-width:620px){.studio-shortcuts{padding:6px 0}.studio-shortcuts .shortcut-list button{grid-template-columns:minmax(60px,1fr) minmax(76px,auto)}}
