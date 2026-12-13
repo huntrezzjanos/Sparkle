@@ -12,7 +12,9 @@ The preview is a Sparkle compatibility feature. Original Studio export behavior 
 
 Add 2D Text or 3D Text, edit the wording, then choose File → Export Effect. In supported projects, Sparkle packages static 2D lettering as a transparent PNG and 3D lettering as indexed glTF geometry. Separate front, side and back materials stay bound to their triangles. File → Recover Project restores the editable source and font. Split v181 projects can also export full-screen canvases with simple rectangles.
 
-This is a playback conversion. The original Meta text compiler has yet to be verified. Use a stock font and a direct screen canvas for 2D labels. Dynamic or viewer-editable text, unsupported fonts and more complex layouts may prevent export. Run `node --test tests/text-export.test.mjs` for the three device profiles, recovery and re-editing checks. Use the browser for 2D export because it needs a font renderer and canvas.
+Use a stock font and a screen canvas for 2D labels. A 2D Stack can hold rectangles, labels and other stacks. Its background, padding, gaps, direction and alignment are resolved at export in the design canvas coordinates. Recover the project to edit the layout again.
+
+This is a playback conversion. The original Meta text compiler has yet to be verified. Dynamic or viewer-editable text, unsupported fonts, rotated or scaled stacks and more complex layouts may prevent export. Run `node --test tests/text-export.test.mjs` for the three device profiles, recovery and re-editing checks. Use the browser for 2D text export because it needs a font renderer and canvas.
 
 ## Tracked transforms and blocks
 

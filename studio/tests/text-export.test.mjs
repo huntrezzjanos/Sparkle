@@ -81,6 +81,37 @@ test('editable multiline lettering exports matching 3D surface geometry to all p
   assert.equal(JSON.parse(byType(restored,'text_extrusion_model').properties_json).text,'Updated');
 });
 test('flat text retains its indexed front surface',()=>exportCase(0,false,false));
+test('stack order, padding and gap survive compilation, recovery and a change in direction',async()=>{
+  let p=insertSceneObject(core,newSparkDocument(core),'','2D Stack').project;
+  const stack=byType(p,'two_d_stack_model'),fields=JSON.parse(stack.properties_json);
+  const dim=value=>({...fields.width,value});
+  p=change(p,stack,{width:dim(320),height:dim(260),pinnedLeft:false,pinnedTop:false,direction:0,
+    paddingTop:dim(12),paddingLeft:dim(7),gap:dim(8),childAlignment:0,childDistribute:0});
+  for(let i=0;i<2;i++)p=insertSceneObject(core,p,byType(p,'two_d_stack_model').id,'Rectangle').project;
+  const ids=p.nodes.filter(n=>n.model==='rectangle_model').map(n=>n.identifier);
+  assert.equal(ids.length,2);
+  async function checkLayout(input,expected){
+    const file=await core.compileEffect(input),z=unzipSync(file.bytes),files=json(z['export.json']).files;
+    for(const profile of ['basic','etc','pvr']){
+      const rows=[...walk(json(unzipSync(z[files[profile]])['main.json']))];
+      const container=rows.find(n=>n.identifier===stack.identifier);
+      assert.equal(container.modelName,'canvas');
+      assert.deepEqual(container.children.map(n=>n.identifier),ids);
+      assert.deepEqual(container.children.map(n=>[n.xOffset.value,n.yOffset.value]),expected);
+    }
+    return core.import(z[files.project],files.project);
+  }
+  const recovered=await checkLayout(p,[[-103,-68],[5,-68]]);
+  const group=byType(recovered,'two_d_stack_model');
+  assert.equal(group.identifier,stack.identifier);
+  for(const id of ids){
+    const item=recovered.nodes.find(n=>n.identifier===id);
+    assert.equal(item.parent,group.id);
+    assert.ok(!JSON.parse(item.properties_json).materialIdentifier);
+  }
+  const vertical=change(recovered,group,{direction:1,gap:dim(14),childAlignment:2});
+  await checkLayout(vertical,[[110,-68],[110,46]]);
+});
 test('editable or dynamic input is never silently frozen',async()=>{
   for(const kind of ['2D Text','3D Text']){
     const p=insertSceneObject(core,newSparkDocument(core),'',kind).project;
@@ -89,4 +120,28 @@ test('editable or dynamic input is never silently frozen',async()=>{
       await assert.rejects(core.compileEffect(change(p,node,{[field]:true})),/static, uniquely identified text/);
     }
   }
+});
+test('stack background precedes nested children and is absent from the original hierarchy',async()=>{
+  let p=insertSceneObject(core,newSparkDocument(core),'','2D Stack').project;
+  const outer=byType(p,'two_d_stack_model').identifier;
+  p=createMaterial(core,p,byType(p,'two_d_stack_model')).project;
+  const material=JSON.parse(byType(p,'two_d_stack_model').properties_json).materialIdentifier;
+  const inner=insertSceneObject(core,p,byType(p,'two_d_stack_model').id,'2D Stack');
+  const child=insertSceneObject(core,inner.project,inner.select,'Rectangle');
+  const rectangle=byType(child.project,'rectangle_model').identifier;
+  const result=await core.compileEffect(child.project);
+  const zip=unzipSync(result.bytes),files=json(zip['export.json']).files;
+  for(const profile of ['basic','etc','pvr']){
+    const scene=json(unzipSync(zip[files[profile]])['main.json']);
+    const container=[...walk(scene)].find(n=>n.identifier===outer);
+    assert.deepEqual(container.children.map(n=>n.modelName),['image','canvas']);
+    assert.equal(container.children[0].materialIdentifier,material);
+    assert.equal(container.children[1].children[0].identifier,rectangle);
+  }
+  const recovered=core.import(zip[files.project],files.project);
+  assert.equal(recovered.nodes.filter(n=>n.model==='two_d_stack_model').length,2);
+  assert.equal(recovered.nodes.filter(n=>n.model==='rectangle_model').length,1);
+  assert.equal(JSON.parse(byType(recovered,'two_d_stack_model').properties_json).materialIdentifier,material);
+  const rotated=change(recovered,byType(recovered,'two_d_stack_model'),{rotation:0.5});
+  await assert.rejects(core.compileEffect(rotated),/untransformed/);
 });

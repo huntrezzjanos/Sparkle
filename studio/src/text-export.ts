@@ -13,7 +13,7 @@ import {writeSparkExport} from './spark-export-zip.mjs';
 
 type RecordData=Record<string,any>;
 type Asset={data:Uint8Array;locator:string};
-type Drawing={fields:RecordData;prefab?:RecordData;texture?:RecordData;material?:RecordData};
+type Drawing={fields:RecordData;prefab?:RecordData;texture?:RecordData;material?:RecordData;background?:RecordData};
 const decode=new TextDecoder('utf-8',{fatal:true}),encode=new TextEncoder(),stored={level:0} as const;
 const common=new Set(['modelName','identifier','name','children','animationMask','cameraVisibility','outputVisibility',
   'hidden','layerIdentifier','physicsEnabled','tags','transform','renderPassIdentifiers']);
@@ -52,8 +52,8 @@ async function extrude(project:Project,node:SceneNode,assets:Record<string,Asset
 }
 
 async function raster(project:Project,node:SceneNode,entry:SourceLayout|undefined,assets:Record<string,Asset>):Promise<Drawing>{
-  if(!entry||entry.world||node.parent!==entry.canvas.id)throw Error('2D Text export requires a direct screen canvas.');
-  const r=entry.data,{width,height,x,y}=entry.layout;
+  if(!entry||!screenParent(project,entry))throw Error('2D Text export requires a screen canvas or 2D Stack.');
+  const r=entry.data,{width,height}=entry.layout;
   if(r.rotation||(r.scaleX??1)!==1||(r.scaleY??1)!==1||r.materialIdentifier||!(width>0&&height>0))
     throw Error('Unsupported 2D Text transform, material or dimensions.');
   const face=projectFonts(project,node).find(f=>f.identifier===r.fontIdentifier);
@@ -130,7 +130,7 @@ function temporaryInput(source:NativeSparkExport,drawings:Map<string,Drawing>){
           if(n[key]===true)text=set(text,[...path,key],false);
       }
       if(!drawings.has(n.identifier))return;
-      if(!['2_d_text_model','text_extrusion_model','composition_model','rectangle_model'].includes(n.modelName)||seen.has(n.identifier))
+      if(!['2_d_text_model','text_extrusion_model','composition_model','rectangle_model','two_d_stack_model'].includes(n.modelName)||seen.has(n.identifier))
         throw Error('Duplicate text or canvas identifier.');
       seen.add(n.identifier);
       for(let i=children(n).length-1;i>=0;i--){
@@ -163,6 +163,16 @@ function deviceScene(bytes:Uint8Array,drawings:Map<string,Drawing>){
     for(const slot of item.fields.surfaces??[])if(!materials.has(slot.materialIdentifier))
       throw Error('The compiled scene lost a text surface material.');
     for(const [k,v] of Object.entries(item.fields))text=set(text,[...p,k],v);
+    // Children have already been written in postorder. Draw the stack's
+    // background first without replacing or renumbering any source child.
+    if(item.background){
+      if(!materials.has(item.background.materialIdentifier))throw Error('The compiled stack lost its background material.');
+      const bg={identifier:makeId('rectangle_model'),name:n.name+' background',
+        animationMask:{modelName:'animationMask'},transform:{modelName:'transform'},layerIdentifier:n.layerIdentifier,
+        outputVisibility:{modelName:'outputVisibility'},visibility:{modelName:'visibility'},renderPassIdentifiers:[],tags:[],...item.background};
+      if(n.children)text=applyEdits(text,modify(text,[...p,'children',0],bg,{isArrayInsertion:true}));
+      else text=set(text,[...p,'children'],[bg]);
+    }
   });
   if(seen.size!==drawings.size)throw Error('A text object is missing from the compiled scene.');
   for(const [key,field] of [['prefabs','prefab'],['textures','texture'],['materials','material']] as const){
@@ -178,28 +188,50 @@ function deviceScene(bytes:Uint8Array,drawings:Map<string,Drawing>){
 }
 
 const isText=(node:SceneNode)=>node.model==='2_d_text_model'||node.model==='text_extrusion_model';
+function screenParent(project:Project,entry:SourceLayout){
+  return !entry.world&&(entry.node.parent===entry.canvas.id||
+    project.nodes.some(n=>n.id===entry.node.parent&&n.model==='two_d_stack_model'));
+}
+function stackCanvas(project:Project,entry:SourceLayout|undefined){
+  if(!entry||!screenParent(project,entry))throw Error('2D Stack export requires a screen canvas.');
+  const r=entry.data,t=r.transform??{};
+  if(r.rotation||(r.scaleX??1)!==1||(r.scaleY??1)!==1||
+    [t.rx,t.ry,t.rz,t.z].some(n=>n!==undefined&&n!==0)||[t.sx,t.sy,t.sz].some(n=>n!==undefined&&n!==1))
+    throw Error('2D Stack export requires an untransformed stack.');
+  if(project.nodes.some(n=>n.parent===entry.node.id&&!['rectangle_model','two_d_stack_model','2_d_text_model'].includes(n.model)))
+    throw Error('Unsupported object inside a 2D Stack.');
+  // sourceLayouts resolves padding, gaps, alignment and distribution in
+  // root canvas points. Use that same coordinate system for each nested
+  // screen container, keeping visibility, parentage, order and child IDs.
+  const fields={modelName:'canvas',width:entry.layout.canvasWidth,height:entry.layout.canvasHeight};
+  if(!r.materialIdentifier)return {fields};
+  if(r.isMaterialIdentifierEnabled===false)throw Error('The stack background material is disabled.');
+  return {fields,background:imageFields(entry.layout,r.materialIdentifier)};
+}
 export async function compileTextAndCanvas(core:CompatibilityCore,original:Project):Promise<NativeSparkExport>{
   const source=core.exportNative(original),drawings=new Map<string,Drawing>(),assets:Record<string,Asset>={};
-  const split=original.versions.includes(181);
-  const preview=split&&original.nodes.some(n=>n.model==='rectangle_model'&&!JSON.parse(n.properties_json).materialIdentifier)
+  const mapCanvas=original.versions.includes(181)||original.nodes.some(n=>n.model==='two_d_stack_model');
+  const preview=mapCanvas&&original.nodes.some(n=>n.model==='rectangle_model'&&!JSON.parse(n.properties_json).materialIdentifier)
     ?(await import('./spark-authoring')).bindPreviewSurfaces(core,original):undefined;
   const project=preview?.copy??original;
   const layouts=sourceLayouts(project);
   // The v181 compiler accepts the same scene transforms, but its canvas
   // fields use symbolic enums instead of the numeric v171 layout records.
-  if(split)for(const node of project.nodes){
-    if(!['composition_model','rectangle_model'].includes(node.model))continue;
+  if(mapCanvas)for(const node of project.nodes){
+    if(!['composition_model','rectangle_model','two_d_stack_model'].includes(node.model))continue;
     const r=JSON.parse(node.properties_json),id=node.identifier;
     if(!id||drawings.has(id))throw Error('Canvas objects must have unique identifiers.');
-    if(node.model==='composition_model'){
+    if(node.model==='two_d_stack_model'){
+      drawings.set(id,stackCanvas(project,layouts.get(node.id)));
+    }else if(node.model==='composition_model'){
       if(![0,'camera_space'].includes(r.spaceMode)||![0,'full_screen'].includes(r.sizingMode)||
         ![r.height,r.width].every(n=>Number.isFinite(n)&&n>0))throw Error('Unsupported canvas sizing or space mode.');
       drawings.set(id,{fields:{modelName:'canvas',width:r.width,height:r.height}});
     }else{
       const entry=layouts.get(node.id);
-      if(!entry||node.parent!==entry.canvas.id||!r.materialIdentifier||r.isMaterialIdentifierEnabled===false||
+      if(!entry||!screenParent(project,entry)||!r.materialIdentifier||r.isMaterialIdentifierEnabled===false||
         r.rotation||(r.scaleX??1)!==1||(r.scaleY??1)!==1)throw Error('Unsupported rectangle position or material.');
-      const layout=resolveScreenRectangleLayout(JSON.parse(entry.canvas.properties_json),r);
+      const layout=node.parent===entry.canvas.id?resolveScreenRectangleLayout(JSON.parse(entry.canvas.properties_json),r):entry.layout;
       drawings.set(id,{fields:imageFields(layout,r.materialIdentifier)});
     }
   }
@@ -213,7 +245,8 @@ export async function compileTextAndCanvas(core:CompatibilityCore,original:Proje
       ?await extrude(project,node,assets):await raster(project,node,layouts.get(node.id),assets));
   }
   const copy=core.import(temporaryInput(preview?core.exportNative(project):source,drawings),project.name+'.'+source.extension);
-  if(copy.nodes.some(n=>isText(n)||split&&n.model==='composition_model'))throw Error('The project has unresolved text or canvas objects.');
+  if(copy.nodes.some(n=>isText(n)||n.model==='two_d_stack_model'||mapCanvas&&n.model==='composition_model'))
+    throw Error('The project has unresolved text or canvas objects.');
   const compiled=await core.compileEffect(copy),now=new Date();
   const stamp=[now.getFullYear(),now.getMonth()+1,now.getDate(),now.getHours(),now.getMinutes(),now.getSeconds()];
   const bytes=writeSparkExport(compiled.bytes,{},stamp,stamp,undefined,false,{

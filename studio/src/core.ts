@@ -246,7 +246,7 @@ export class CompatibilityCore {
     }
     if(!project.preview.compiled_document&&project.source_extension!=='arexport'&&
       project.versions.some(v=>[171,178,181].includes(v))&&
-      project.nodes.some(n=>n.model==='text_extrusion_model'||n.model==='2_d_text_model')){
+      project.nodes.some(n=>n.model==='text_extrusion_model'||n.model==='2_d_text_model'||n.model==='two_d_stack_model')){
       const {compileTextAndCanvas}=await import('./text-export');
       return compileTextAndCanvas(this,project);
     }
