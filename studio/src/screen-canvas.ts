@@ -128,8 +128,18 @@ export class ScreenCanvas {
             const seg=mask?.model==='segmentationTexture'&&JSON.parse(mask.properties_json);
             if(maskBinding&&(!camera||!seg||!['alphaOnly','invertAlphaOnly'].includes(raw.multiplyMode)||
               !Number.isFinite(seg.edgeSoftness)||!Number.isFinite(seg.dilationKernelWidth)))throw Error('Unsupported compiled screen mask.');
-            const map=camera?null:compiledImages?.paintSampler(diffuse.identifier!).texture;
+            let map=camera?null:compiledImages?.paintSampler(diffuse.identifier!).texture;
             if(!camera&&!map)throw Error('Missing compiled screen image.');
+            // Basic screen materials lack the mesh shader's RGB decoder.
+            // Decode straight-alpha sRGB images before filtering, like the
+            // editor's CanvasTexture. Other passes share the raw sampler.
+            if(map){
+              const image=JSON.parse(diffuse.properties_json);
+              if(image.colorEncoding==='sRGB'&&image.alphaPremultiplicationMode==='none'){
+                map=map.clone();map.colorSpace=THREE.SRGBColorSpace;map.needsUpdate=true;
+                this.textTextures.push(map);
+              }
+            }
             const material=new THREE.MeshBasicMaterial({map:map??null,opacity:raw.opacity??raw.transparency??1,transparent:raw.blendMode==='alpha',depthWrite:false,
               depthTest:false,toneMapped:false,side:THREE.DoubleSide});
             if(camera)this.byCamera.push(material);

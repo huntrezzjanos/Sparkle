@@ -39,6 +39,9 @@ export async function writePreviewSurfaces(compiled:NativeSparkExport,source:Nat
     if(groups[textures].children)set([...path,-1],record);
     else set(path,[record]);
     set(['children',materials,'children',index,'diffuseTextureIdentifier'],identifier);
+    // FallbackSurface is an opaque depth-writing draw. An alpha-blended
+    // substitute can move a coplanar plane after the text or other meshes.
+    set(['children',materials,'children',index,'blendMode'],'replace');
     return new TextEncoder().encode(text);
   }
   const now=new Date(),timestamp=[now.getFullYear(),now.getMonth()+1,now.getDate(),now.getHours(),now.getMinutes(),now.getSeconds()];

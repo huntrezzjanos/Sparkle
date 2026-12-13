@@ -8,6 +8,12 @@ Add a plane, face mesh or rectangle in a blank project. Leaving its material slo
 
 The preview is a Sparkle compatibility feature. Original Studio export behavior for an empty slot is still unverified. Run `node --test tests/surface-export.test.mjs` after setup to check the editable source and the Basic, ETC and PVR device profiles.
 
+## Text and screen canvases
+
+Add 2D Text or 3D Text, edit the wording, then choose File → Export Effect. In supported projects, Sparkle packages static 2D lettering as a transparent PNG and 3D lettering as indexed glTF geometry. Separate front, side and back materials stay bound to their triangles. File → Recover Project restores the editable source and font. Split v181 projects can also export full-screen canvases with simple rectangles.
+
+This is a playback conversion. The original Meta text compiler has yet to be verified. Use a stock font and a direct screen canvas for 2D labels. Dynamic or viewer-editable text, unsupported fonts and more complex layouts may prevent export. Run `node --test tests/text-export.test.mjs` for the three device profiles, recovery and re-editing checks. Use the browser for 2D export because it needs a font renderer and canvas.
+
 ## Tracked transforms and blocks
 
 The editable simulator follows the Mouth Open signal through scalar math, Pack and vector math to 3D Scale in Face Decoration, Head Decoration and Neck Decoration. The mouth signal uses an estimated lip gap relative to mouth width. Imported meshes inherit the scene layer of their block instance. Run `node --test tests/tracked-scale.test.mjs` after setup to check all three templates. Compiling these templates still requires additional graph and block support.

@@ -244,13 +244,25 @@ export class CompatibilityCore {
       const {compileLegacyEffect}=await import('./legacy-effect.mjs');
       return compileLegacyEffect(this.exportNative(project),project.name);
     }
+    if(!project.preview.compiled_document&&project.source_extension!=='arexport'&&
+      project.versions.some(v=>[171,178,181].includes(v))&&
+      project.nodes.some(n=>n.model==='text_extrusion_model'||n.model==='2_d_text_model')){
+      const {compileTextAndCanvas}=await import('./text-export');
+      return compileTextAndCanvas(this,project);
+    }
     try{return await this.compileEditable(project);}
     catch(error){
+      if(error instanceof Error&&!project.preview.compiled_document&&project.source_extension!=='arexport'&&
+        project.versions.includes(181)&&project.nodes.some(n=>n.model==='composition_model')&&
+        /(?:composition_model|rectangle_model)/.test(error.message)){
+        const {compileTextAndCanvas}=await import('./text-export');
+        return compileTextAndCanvas(this,project);
+      }
       // Existing compilers take priority, including intentionally invisible
       // extraction meshes. Only retry the known missing-surface failures.
       if(!(error instanceof Error)||project.preview.compiled_document||project.source_extension==='arexport'||
         !project.versions.some(v=>v===171||v===181)||
-        !/^(Unbound face mesh |Unsupported native rectangle layout\.|The native writer requires a rigid 0\.1 m Plane )/.test(error.message))throw error;
+        !/^(Unbound face mesh |Unsupported native rectangle layout\.|The native writer requires a rigid 0\.1 m Plane |The verified v181 plane requires an enabled material,)/.test(error.message))throw error;
       const {bindPreviewSurfaces}=await import('./spark-authoring');
       const preview=bindPreviewSurfaces(this,project);
       if(!preview)throw error;
