@@ -45,7 +45,7 @@ export function receiveBrowserProject(token:string):Promise<string>{
   });
 }
 
-const browserProjectLimit=64*1024*1024;
+export const browserProjectLimit=64*1024*1024;
 export function isLargeBrowserExport(file:File){
   return file.size>browserProjectLimit&&/\.arexport$/i.test(file.name);
 }

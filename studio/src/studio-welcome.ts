@@ -16,6 +16,7 @@ interface WelcomeOptions {
   create(): void;
   open(): void;
   openFolder?: () => void;
+  recoverProject?: () => void;
   recent: RecentStudioProject[];
   openRecent(id: string): void;
   useTemplate(template: StudioTemplate): void;
@@ -65,9 +66,12 @@ export function showStudioWelcome(host: HTMLElement, options: WelcomeOptions) {
           '<div class="studio-welcome-rule" aria-hidden="true"></div>',
           '<div class="studio-welcome-open"><button type="button" data-welcome-action="open" aria-keyshortcuts="Control+O Meta+O">' +
             '<span class="studio-welcome-icon icon-open" aria-hidden="true"></span><span>Open</span></button>',
-          options.openFolder ? '<button type="button" class="welcome-open-options" aria-expanded="false" aria-controls="welcome-folder-option" aria-label="More opening options" title="More opening options">▾</button>' : '',
+          options.openFolder || options.recoverProject ? '<button type="button" class="welcome-open-options" aria-expanded="false" aria-controls="welcome-open-choices" aria-label="More opening options" title="More opening options">▾</button>' : '',
           '</div>',
-          options.openFolder ? '<button type="button" id="welcome-folder-option" data-welcome-action="folder" hidden>Open Project Folder…</button>' : '',
+          '<div id="welcome-open-choices" hidden>',
+          options.openFolder ? '<button type="button" id="welcome-folder-option" data-welcome-action="folder">Open Project Folder…</button>' : '',
+          options.recoverProject ? '<button type="button" data-welcome-action="recover">Recover from .arexport…</button>' : '',
+          '</div>',
         '</div>',
         '<div class="welcome-resources"><a href="'+releaseNotesUrl+'" target="_blank" rel="noopener noreferrer">What\'s New</a>' +
           '<a href="'+communityUrl+'" target="_blank" rel="noopener noreferrer">Creator Community</a></div>',
@@ -171,12 +175,12 @@ export function showStudioWelcome(host: HTMLElement, options: WelcomeOptions) {
     const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button') : null;
     if (!button || busy) return;
     const toggle=shell.querySelector<HTMLButtonElement>('.welcome-open-options');
-    const folder=shell.querySelector<HTMLButtonElement>('#welcome-folder-option');
-    if(toggle&&folder){
-      const expand=button===toggle&&folder.hidden;
-      folder.hidden=!expand;
+    const choices=shell.querySelector<HTMLElement>('#welcome-open-choices')!;
+    if(toggle){
+      const expand=button===toggle&&choices.hidden;
+      choices.hidden=!expand;
       toggle.setAttribute('aria-expanded',String(expand));
-      if(button===toggle){if(expand)folder.focus();return;}
+      if(button===toggle){if(expand)choices.querySelector('button')?.focus();return;}
     }
     const page = button.dataset.welcomePage as WelcomePage | undefined;
     if (page) {
@@ -188,12 +192,13 @@ export function showStudioWelcome(host: HTMLElement, options: WelcomeOptions) {
     else if (button.dataset.welcomeAction === 'create' || button.dataset.welcomeAction === 'sharing') options.create();
     else if (button.dataset.welcomeAction === 'open') options.open();
     else if (button.dataset.welcomeAction === 'folder') options.openFolder?.();
+    else if (button.dataset.welcomeAction === 'recover') options.recoverProject?.();
   }, {signal: events.signal});
 
   shell.addEventListener('keydown',event=>{
-    const folder=shell.querySelector<HTMLButtonElement>('#welcome-folder-option');
-    if(event.key!=='Escape'||!folder||folder.hidden)return;
-    folder.hidden=true;
+    const choices=shell.querySelector<HTMLElement>('#welcome-open-choices')!;
+    if(event.key!=='Escape'||choices.hidden)return;
+    choices.hidden=true;
     const toggle=shell.querySelector<HTMLButtonElement>('.welcome-open-options')!;
     toggle.setAttribute('aria-expanded','false');toggle.focus();
   },{signal:events.signal});
@@ -204,7 +209,7 @@ export function showStudioWelcome(host: HTMLElement, options: WelcomeOptions) {
     const key = event.key.toLowerCase();
     if (key !== 'n' && key !== 'o') return;
     event.preventDefault();
-    if (busy) return;
+    if (busy || document.querySelector('dialog[open]')) return;
     if (key === 'n') options.create();
     else options.open();
   }, {signal: events.signal});

@@ -67,6 +67,7 @@ import {canEditSceneObject,canReparentSceneObject,canMoveSceneLayer,editSceneObj
 import {mainSourceScene} from './source-scene';
 import {installSceneContextMenu} from './scene-context-menu';
 import {desktop,isLargeBrowserExport,openBrowserPlayer,readBrowserFile} from './platform';
+import {recoverProject} from './project-recovery';
 import {projectRoots,chooseProjectRoot,buildProjectFolder,attachProjectFiles} from './project-folder';
 import {rememberProject} from './welcome-recent';
 import {chooseSaveName,downloadCopy,filenameStem,sparkExportFile,suggestedStem,workspaceExtension} from './studio-save';
@@ -632,6 +633,7 @@ function render(){
   element('standalone-viewer').hidden=!viewerAction.hidden;
   const exportLabel=project.source_extension==='arexport'?'Export .arexport':'Export Spark';
   element('export-native').textContent=exportLabel;
+  element('recover-project').textContent=exportSimulator.originalFile(project)?'Recover Original Project…':'Recover Project from .arexport…';
   element('export-native').hidden=!nativeExportable;
   element('export-effect').hidden=!['arproj','arprojpkg'].includes(project.source_extension||'');
   element('compile-effect').hidden=element('export-effect').hidden;
@@ -1038,10 +1040,17 @@ function noteRecent(next:Project, file:File, parentPath?:string):void {
   void rememberProject(id,next.name,file,parentPath).catch(()=>{});
 }
 
+function recoverExport(file?:File){
+  const current=documentNumber;
+  recoverProject((source,parent)=>{
+    if(current!==documentNumber)throw Error('The open project changed. Choose Recover Project again.');
+    return openStudioFile(source,undefined,parent);
+  },message=>notify(message,true),file);
+}
+
 export async function openStudioFile(file:File, name?:string, parentPath?:string):Promise<boolean> {
   if(isLargeBrowserExport(file)){
-    const {showLargeExportSettings}=await import('./large-export-inspector');
-    showLargeExportSettings(file);return false;
+    recoverExport(file);return false;
   }
   await initializeStudio();
   const initial=project;
@@ -1240,6 +1249,7 @@ element('save').onclick=()=>void save();
 element('save-as').onclick=()=>void save('save-as');
 element('save-workspace').onclick=()=>void save('workspace');
 element('export-native').onclick=()=>void exportNative();
+element('recover-project').onclick=()=>recoverExport(exportSimulator.originalFile(project));
 element('compile-effect').onclick=()=>void exportNative(undefined,true);
 const originalExportInput=element<HTMLInputElement>('original-export');
 let referenceProject:Project|undefined;

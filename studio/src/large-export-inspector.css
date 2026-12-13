@@ -3,4 +3,12 @@
 .large-export-inspector h2,.large-export-inspector>p{margin:0}
 .large-export-inspector h2{font-size:1.1em;overflow-wrap:anywhere}
 .large-export-content{overflow:auto;min-height:0}
-.large-export-inspector footer{display:flex;justify-content:flex-end}
+.large-export-inspector{font:13px/1.45 "Segoe UI",sans-serif;overflow:auto}
+.large-export-inspector::backdrop{background:#0008}
+.large-export-inspector>p{overflow-wrap:anywhere;color:#ddd}
+.large-export-inspector footer{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.large-export-inspector button{background:#484848;border:1px solid #626262;border-radius:4px;padding:6px 14px;color:#fff;font:inherit}
+.large-export-inspector button[hidden]{display:none}
+.large-export-inspector button.recover-open{background:#006dc6;border-color:#0086e8}
+.large-export-inspector button:hover{filter:brightness(1.15)}
+.large-export-inspector button:disabled{opacity:.55}

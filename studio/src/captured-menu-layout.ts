@@ -18,7 +18,8 @@ const moves=[['forward','W'],['backward','S'],['left','A'],['right','D'],['up','
 export const capturedMenuBar=[
   menu('File',[
     group('New',command('new','Blank Project','Ctrl+N')),action('templates','Templates','Ctrl+Shift+W'),rule,
-    command('open','Open…','Ctrl+O'),group('Open Recent','<span class="menu-empty">No Recent Projects</span>','data-recent-menu'),item('Open Project Folder…','id="open-folder"'),action('close','Close','Ctrl+F4'),rule,
+    command('open','Open…','Ctrl+O'),group('Open Recent','<span class="menu-empty">No Recent Projects</span>','data-recent-menu'),item('Open Project Folder…','id="open-folder"'),
+    item('Recover Project from .arexport…','id="recover-project"'),action('close','Close','Ctrl+F4'),rule,
     command('save','Save…','Ctrl+S'),command('save-as','Save As…'),action('package','Package…'),command('save-workspace','Save Sparkle Workspace Copy…'),
     item('Export Spark','data-command="export-native" hidden'),item('Export Effect (.arexport)','id="compile-effect" hidden'),item('Export Effect with Original .arexport…','id="export-effect" hidden'),
     rule,action('preferences','Preferences'),group('Open Sample',item('Gaze','data-sample="gaze"')+item('Tinsel Polycarbonate','data-sample="tinsel"')),command('player','Open in Player'),action('about','About'),

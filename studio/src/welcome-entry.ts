@@ -1,4 +1,5 @@
 import {isLargeBrowserExport} from './platform';
+import {recoverProject} from './project-recovery';
 import {productName} from '../package.json';
 import {openTemplate} from './studio-templates';
 import {showStudioWelcome} from './studio-welcome';
@@ -31,6 +32,7 @@ export function openWelcome(): void {
     useTemplate: template => { void enter(() => openTemplate(template)); },
     open: () => { if (!busy) picker.click(); },
     openFolder: supportsFolders?()=>{if(!busy)folderPicker.click();}:undefined,
+    recoverProject:()=>{if(!busy)recoverProject(openRecovered,welcome.setError);},
     openRecent: id => {
       const row = recent.find(item => item.id === id);
       if (row) void enter(async () => {
@@ -57,7 +59,12 @@ export function openWelcome(): void {
     if (!finished) { recent = rows; welcome.setRecent(rows); }
   }).catch(() => {});
 
-  async function enter(input?: () => Promise<WelcomeInput>): Promise<void> {
+  async function openRecovered(file:File,parentPath:string){
+    await enter(async()=>({file,parentPath}),true);
+    return finished;
+  }
+
+  async function enter(input?: () => Promise<WelcomeInput>,fromRecovery=false): Promise<void> {
     if (busy || finished) return;
     busy = true;
     welcome.setError('');
@@ -65,8 +72,7 @@ export function openWelcome(): void {
     try {
       const chosen = input && await input();
       if(chosen&&!('folder' in chosen)&&isLargeBrowserExport(chosen.file)){
-        const {showLargeExportSettings}=await import('./large-export-inspector');
-        showLargeExportSettings(chosen.file);return;
+        recoverProject(openRecovered,welcome.setError,chosen.file);return;
       }
       // Give WebGL real layout dimensions during initialization, while keeping
       // the Welcome controls in place until the selected action succeeds.
@@ -88,6 +94,7 @@ export function openWelcome(): void {
       document.title = studio.studioWindowTitle();
       app.querySelector<HTMLElement>('.spark-menu > .menu > button')?.focus({preventScroll:true});
     } catch (error) {
+      if(fromRecovery)throw error;
       welcome.setError(error instanceof Error ? error.message : String(error));
     } finally {
       if(!finished){

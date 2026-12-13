@@ -4,6 +4,12 @@ Sparkle is Huntrezz Janos’s browser editor for making and restoring Spark AR f
 
 [Open Sparkle](https://huntrezz.com/sparkle/) · [Try the Mint Cube example](https://huntrezz.com/infilteriteration_viewer/#github=https%3A%2F%2Fgithub.com%2Fhuntrezzjanos%2FSparkle%2Fblob%2Fmain%2Fexamples%2FMint-Cube.arexport) · [Explore Infilteriterations](https://huntrezz.com/infilteriterations)
 
+## Recover an old project
+
+On the [Sparkle welcome screen](https://huntrezz.com/sparkle/), use the arrow next to **Open** and choose **Recover from .arexport…**. If you already opened the effect, use **File → Recover Original Project…**. Choose **Open Project** to edit a separate copy or **Download .arprojpkg** to keep the original package with its bundled assets. Save current changes before switching. Recovery reads the original file on your device.
+
+Recovery requires an embedded project. Playback-only exports can still be tried in the [Viewer](https://huntrezz.com/infilteriteration_viewer/). For exports over 64 MiB, Studio checks the package separately. It can offer a download up to 256 MiB. Editing and fresh export support vary by project size, version and features.
+
 ## Publish a filter
 
 1. **Export your filter.** Save your finished `.arexport` from Sparkle, or use an existing export.

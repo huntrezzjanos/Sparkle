@@ -1,5 +1,6 @@
 import {BlobReader,BlobWriter,ZipReader,Uint8ArrayWriter,type FileEntry} from '@zip.js/zip.js/index-native.js';
 import {zipSync} from 'fflate';
+import {suggestedStem} from './studio-save';
 import type {Geometry} from './assets';
 import type {CompatibilityCore,Project} from './core';
 
@@ -36,7 +37,29 @@ export async function originalExportSettings(file:File){
   const metadata=await read(entry,2*mib) as Record<string,unknown>;
   const profiles=Object.entries(metadata.files??{}).filter((pair):pair is [string,string]=>
     typeof pair[1]==='string'&&/\.(?:arfx|arxp)$/i.test(pair[1]));
-  return {metadata,profiles,async profile(member:string){
+  // Consult only the original manifest. A playback profile can also have a
+  // main.json, but it cannot stand in for the author's editable package.
+  function project(){
+    const member=Object.entries(metadata.files??{}).find(([key])=>key==='project')?.[1];
+    if(member==null||member==='')return;
+    if(typeof member!=='string'||!safeName(member)||!(/\.arprojpkg$/i.test(member)))
+      throw Error('The export refers to an unsupported project format.');
+    const source=outer.get(member);
+    if(!source)throw Error('The project listed in export.json is missing from this file.');
+    if(source.encrypted)throw Error('The original project package is encrypted.');
+    if(source.uncompressedSize>maxPlaybackBlob)throw Error('The project package exceeds the 256 MiB recovery limit.');
+    const name=suggestedStem(member.split('/').pop()!.replace(/\.arprojpkg$/i,''))+'.arprojpkg';
+    return {name,size:source.uncompressedSize,async read(){
+      // Read one member, checking its checksum. Do not re-zip or rewrite assets.
+      const blob=await source.getData(new BlobWriter(),options);
+      if(blob.size!==source.uncompressedSize)throw Error('The project package is incomplete.');
+      const contents=await index(blob);
+      if(contents.has('export.json')||![...contents.keys()].some(key=>/\.arproj$/i.test(key)))
+        throw Error('No .arproj document was found inside the project package.');
+      return new File([blob],name,{type:'application/zip',lastModified:file.lastModified});
+    }};
+  }
+  return {metadata,profiles,project,async profile(member:string){
     const bundle=outer.get(member);
     if(!bundle||!profiles.some(([,path])=>path===member))throw Error('Missing playback package '+member);
     if(bundle.uncompressedSize>maxPlaybackBlob)throw Error(member+' exceeds the playback-package reading limit.');

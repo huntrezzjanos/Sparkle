@@ -8,7 +8,7 @@ const isRecord=(v:unknown):v is Settings=>!!v&&typeof v==='object'&&!Array.isArr
 
 const asFields=(value:unknown):Settings=>isRecord(value)?value:{value};
 
-function getArchive(file:File){
+export function getArchive(file:File){
   const cached=archives.get(file);if(cached)return cached;
   const pending=import('./export-playback').then(module=>module.originalExportSettings(file));
   archives.set(file,pending);void pending.catch(()=>archives.delete(file));return pending;

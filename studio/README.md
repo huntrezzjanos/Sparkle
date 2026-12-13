@@ -1,6 +1,6 @@
 # Develop Sparkle Studio
 
-This is the editable TypeScript and Vite application behind [Sparkle](https://huntrezz.com/sparkle/). It corresponds to the Studio distributed in repository commit `db6c96086f2415a27e76f649e1bdee2bc34db78e`. The root Python launcher still runs the published browser distribution.
+This is the editable TypeScript and Vite application behind [Sparkle](https://huntrezz.com/sparkle/). The root Python launcher runs the published browser distribution.
 
 ## Start locally
 
@@ -18,6 +18,8 @@ Open the local address Vite prints, under `/sparkle/`. The first setup restores 
 Run `npm run build` to type-check and bundle the edited Studio. Use `npm run preview` to try that build. Shared mirror resources and links to the standalone Viewer use the published runtime. A phone needs an HTTPS origin for live camera access.
 
 ## Where to make changes
+
+- **Project recovery** — [project-recovery.ts](src/project-recovery.ts) opens the file picker. [export-playback.ts](src/export-playback.ts) reads the original package declared by `export.json` and checks the archive before opening or downloading it. Run `node --test tests/recovery.test.mjs` from the studio folder to check recovery with small generated fixtures.
 
 - **Mobile camera and tracking** — [camera-controls.ts](src/camera-controls.ts) starts the camera UI, [camera-tracking.ts](src/camera-tracking.ts) acquires frames, and [tracking-feed.ts](src/tracking-feed.ts) submits them for tracking. [player.ts](src/player.ts) is the Studio player entry point.
 - **Opening projects** — [welcome-entry.ts](src/welcome-entry.ts) handles the initial file and folder selection. [project-folder.ts](src/project-folder.ts) assembles folder inputs. [core.ts](src/core.ts) connects the browser app to the compatibility runtime.
