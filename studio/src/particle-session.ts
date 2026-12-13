@@ -62,7 +62,7 @@ export class ParticleSession {
   this.patchConfigs.clear();
   this.entries=next;this.definitions=next.map(entry=>structuredClone(entry.definition));return results;
  }
- step(nowNs:number,worldMatrices:ReadonlyMap<string,readonly number[]>,patches?:ReadonlyMap<string,ParticleSpawnOverrides>):ParticleFrame[]{
+ step(nowNs:number,worldMatrices:ReadonlyMap<string,readonly number[]>,patches?:ReadonlyMap<string,ParticleSpawnOverrides>,recorded=false):ParticleFrame[]{
   if(!Number.isSafeInteger(nowNs)||nowNs<this.clock)throw new Error('Particle clock must advance monotonically in exact nanoseconds.');
   let random=this.random;const states:Pick<Emitter,'state'|'activeRate'|'patch'>[]=[],frames:ParticleFrame[]=[];
   for(const {definition,settings,state,activeRate} of this.entries){
@@ -84,8 +84,14 @@ export class ParticleSession {
    const current=rate===activeRate?state:this.core.particleConfigApply({
     source:{...definition.source,...override},previous_rate:activeRate,state,now_ns:nowNs,
    }).state;
-   const result=this.core.particleSeededTick({config,gravity,warmup_ms,rate,delta,state:current,now_ns:nowNs,random,
+   // The native tick emits first, then moves every particle for the full
+   // interval. A recording seek must not give newborns the entire skipped
+   // duration. Keep the native batch, random stream and birth timestamps.
+   const seek=recorded&&!current.first_tick&&nowNs-current.last_tick_ns>100_000_000;
+   const result=this.core.particleSeededTick({config,gravity,warmup_ms,rate,delta,
+    state:seek?{...current,last_tick_ns:nowNs}:current,now_ns:nowNs,random,
     spawn_transforms:[{matrix,keep_basis:definition.billboarding}]});
+   if(seek)this.advanceAfterSeek(result.tick.state,current.last_tick_ns,spawn);
    const particles=result.tick.state.particles;
    const records=this.core.particleRender(particles.map(p=>({position:p.particle.position,scale:p.scale,
     color_hsva:p.color_hsva,rotation:p.particle.rotation,basis:p.basis,billboarding:definition.billboarding})));
@@ -95,6 +101,33 @@ export class ParticleSession {
   // Commit all emitters together. A rejected later emitter cannot advance RNG or clocks.
   this.entries.forEach((entry,i)=>{Object.assign(entry,states[i]);});this.random=random;this.clock=nowNs;
   return frames;
+ }
+ private advanceAfterSeek(state:ParticleEmitterState,previous:number,settings:ParticleResolvedConfig){
+  // Retained particles move by the elapsed time. New births move only from
+  // birth to the destination, using the supplied pose (no intervening poses
+  // are available on a scrub). Use the core's motion integrator with no births.
+  const now=state.last_tick_ns;
+  const ages=state.particles.map(p=>Math.max(0,now-Math.max(previous,state.start_ns+Math.round(p.birth_ms*1e6))));
+  const maxAge=ages.reduce((a,b)=>Math.max(a,b),0);
+  if(!maxAge)return;
+  // Bound calls into WASM for dense emitters. Round down so a particle
+  // never travels farther than its age permits.
+  const quantize=new Set(ages).size>60;
+  const groups=new Map<number,number[]>();
+  ages.forEach((age,index)=>{
+   const elapsed=quantize?Math.floor(Math.floor(age/maxAge*60)/60*maxAge):age;
+   if(!elapsed)return;
+   const group=groups.get(elapsed);
+   if(group)group.push(index);else groups.set(elapsed,[index]);
+  });
+  for(const [elapsed,indices] of groups){
+   const moved=this.core.particleTick({config:settings.config,gravity:settings.gravity,warmup_ms:0,
+    rate:0,delta:0,now_ns:now,samples:[],state:{...state,last_tick_ns:now-elapsed,last_birth_ns:now,
+     current_rate:0,particles:indices.map(i=>state.particles[i])}});
+   if(moved.births||moved.removals||moved.state.particles.length!==indices.length)
+    throw Error('Unexpected particle count while seeking.');
+   indices.forEach((index,i)=>{state.particles[index]=moved.state.particles[i];});
+  }
  }
  snapshot(){return structuredClone({clock:this.clock,random:this.random,emitters:this.entries.map(e=>({id:e.definition.id,state:e.state}))});}
 }

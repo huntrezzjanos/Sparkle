@@ -19,6 +19,8 @@ Run `npm run build` to type-check and bundle the edited Studio. Use `npm run pre
 
 ## Where to make changes
 
+- **Recorded particle playback** — [particle-session.ts](src/particle-session.ts) keeps the original birth schedule when you scrub through a recording. After restoring the runtime assets, run `node --test --test-concurrency=1 tests/*.test.mjs` from this folder to check particle timing and project recovery.
+
 - **Project recovery** — [project-recovery.ts](src/project-recovery.ts) opens the file picker. [export-playback.ts](src/export-playback.ts) reads the original package declared by `export.json` and checks the archive before opening or downloading it. Run `node --test tests/recovery.test.mjs` from the studio folder to check recovery with small generated fixtures.
 
 - **Mobile camera and tracking** — [camera-controls.ts](src/camera-controls.ts) starts the camera UI, [camera-tracking.ts](src/camera-tracking.ts) acquires frames, and [tracking-feed.ts](src/tracking-feed.ts) submits them for tracking. [player.ts](src/player.ts) is the Studio player entry point.

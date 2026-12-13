@@ -894,7 +894,7 @@ export class Viewport {
     try{
       const camera=this.editorCamera();this.objects.updateMatrixWorld(true);camera.updateMatrixWorld(true);
       const matrices=new Map(Array.from(this.particleDraws.keys(),id=>[id,this.nodeGroups.get(id)!.matrixWorld.elements]));
-      const frames=this.particles.step(Math.round(elapsedMs*1e6),matrices,this.eyelidTransforms?.particleOverrides);
+      const frames=this.particles.step(Math.round(elapsedMs*1e6),matrices,this.eyelidTransforms?.particleOverrides,this.simulatorTimeSeconds!==undefined);
       for(const frame of frames){
         const draw=this.particleDraws.get(frame.id)!,emitter=this.nodeGroups.get(frame.id)!;
         let view=camera.matrixWorldInverse;

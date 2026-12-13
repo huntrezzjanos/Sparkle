@@ -47,6 +47,8 @@ Sparkle also saves and re-exports the editable Area51 project. The generated pro
 
 The editable Area51 simulator now draws the saved warp and retouch passes and the person-masked tint before export. Tint opacity changes appear on the paused simulator frame, and Simulate Touch switches the saved colors.
 
+Scrubbing through a recorded preview now advances particles according to their age. This keeps short-lived particles, including the tears in Lagrimas, visible after a jump in both Studio and the Viewer. A seek uses the pose at the selected frame. Dense emitters use up to 60 age groups.
+
 The editor supports a growing subset of Spark AR projects. Open the Compatibility report in Sparkle for details about a particular project.
 
 [Huntrezz Janos](https://huntrezz.com/) · [Third-party notices](notices/)
