@@ -4,6 +4,7 @@ import {assetBytes} from './compiled-values';
 import type {CompatibilityCore,PreviewNode,Project} from './core';
 import {applySourceLocalTransform} from './scene-transform';
 import {sourceSectionOwner} from './material-textures';
+import {sceneLayer} from './scene-layer';
 
 interface Mount {at:string;project:Project;root:PreviewNode;branch:PreviewNode[]}
 const cache=new WeakMap<Project,{mounts:Mount[];issues:string[]}>();
@@ -110,9 +111,16 @@ export function mountAuthoredBlockMeshes(project:Project,core:CompatibilityCore,
       if(ancestors.has(key)||ancestors.size>=16||++count>1024){issues.push('Nested block instance limit or cycle');return;}
       const instance=topInstance??block.at;
       const local=new Map<string,THREE.Object3D>();
+      const records=new Map(block.project.nodes.map(node=>[node.id,node]));
       for(const n of block.branch){
         const group=n.model==='joint'?new THREE.Bone():new THREE.Group();
-        group.name=n.name;group.visible=n.visible;group.userData.sourceId=instance;
+        const record=records.get(n.id);
+        const layer=record&&sceneLayer(block.project,record.document,JSON.parse(record.properties_json).layerIdentifier);
+        group.name=n.name;group.visible=n.visible&&!layer?.hidden;group.userData.sourceId=instance;
+        // Three replaces the active group order at every nested Group. A
+        // block must stay on its instance's layer, including imported pivots,
+        // so an earlier depth-only mesh can occlude its visible surfaces.
+        group.renderOrder=host.renderOrder;
         applySourceLocalTransform(group,n.local_matrix);
         const anchor=n.id===block.root.id?host:local.get(n.parent!);
         anchor!.add(group);local.set(n.id,group);

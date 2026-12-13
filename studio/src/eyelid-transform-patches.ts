@@ -3,6 +3,7 @@ import type {Project,SceneNode} from './core';
 import {indexLegacyPorts,type LegacyPin} from './legacy-ports';
 import {eyeTrackingIndices} from './native-eye-tracking.mjs';
 import {TrackedBlink} from './tracked-blink';
+import {trackedMouthOpenness} from './tracked-mouth';
 import type {ParticleSpawnOverrides} from './particle-types';
 
 type Value = boolean | number | Vector3;
@@ -97,15 +98,7 @@ function compile(edge:Edge,lookup:(id:string)=>Op,blink:TrackedBlink,pose:FacePo
     const face=op.input('mouth'),source=lookup(face.id);
     if(source.type!=='face'||face.port!=='mouth')throw Error('Unknown mouth input.');
     requireFirstFace(source.input('face'),lookup);
-    // High-face map68 links inner lip centers 62/66 to vertices 3/2 and
-    // outer mouth corners 48/54 to 1264/1284. The ratio is an estimate:
-    // the original runtime's signal calibration has not been recovered.
-    const distance=(xyz:ArrayLike<number>,a:number,b:number)=>Math.hypot(
-      xyz[a*3]-xyz[b*3],xyz[a*3+1]-xyz[b*3+1],xyz[a*3+2]-xyz[b*3+2]);
-    return xyz=>{
-      const width=distance(xyz,1264,1284);
-      return width>1e-6?Math.min(1,distance(xyz,3,2)/width):NaN;
-    };
+    return trackedMouthOpenness;
   }
   if(kind==='pointSignal'&&channels.includes(port as Axis)){
     const point=child('point');return xyz=>{const v=point(xyz);return v instanceof Vector3?v[port as Axis]:NaN;};

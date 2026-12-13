@@ -4,13 +4,15 @@ import type {Project} from './core';
 import type {TrackedFaceGeometry} from './tracked-face-surface';
 import {eyeTrackingIndices,nativeEyeCenter} from './native-eye-tracking.mjs';
 import rest from './native-eye-rest.json';
+import {trackedMouthOpenness} from './tracked-mouth';
 
 type Vector=[number,number,number];
 type Patch={identifier:string;modelName:string;templateId?:string;object?:string;objectProperty?:number;
   variantInfo?:number;variadicInfo?:{input?:number};values?:{port:string;value:{t:string;v:unknown}}[]};
 type Wire={fromPatch:string;fromPort:string;toPatch:string;toPort:string};
 type Sample=(positions:ArrayLike<number>)=>Vector;
-interface Binding {object:Object3D;read:Sample}
+type Scalar=(positions:ArrayLike<number>)=>number;
+interface Binding {object:Object3D;read:Sample;scale?:{orientation:Quaternion;position:Vector3;size:Vector3}}
 type Side='left'|'right';
 export interface EyeBinding {object:Object3D;base:Matrix4;position?:Side;rotation?:Side}
 // Socket labels are archived in the original Nose and Forehead patches. The
@@ -49,8 +51,8 @@ export function facePositionPatches(project:Project,groups:Map<string,Object3D>,
     }
     const wire=(p:Patch,port:string)=>inputs.get(key(p.identifier,port));
     const value=(p:Patch,port:string)=>p.values?.find(v=>String(v.port)===port)?.value;
-    function firstFace(p:Patch){
-      const producerWire=wire(p,'1'),producer=producerWire&&patches.get(producerWire.fromPatch);
+    function firstFace(p:Patch,port='1'){
+      const producerWire=wire(p,port),producer=producerWire&&patches.get(producerWire.fromPatch);
       if(!producerWire||producerWire.fromPort!=='1001'||!producer||producer.modelName!=='producer_patch_model')return false;
       const tracker=objects.get(producer.object??'');
       if(tracker?.length!==1||tracker[0].model!=='facetracker'||(JSON.parse(tracker[0].properties_json).faceId??0)!==0)return false;
@@ -60,10 +62,40 @@ export function facePositionPatches(project:Project,groups:Map<string,Object3D>,
       const finder=wire(picker,'2');
       return !!finder&&finder.fromPort==='101'&&patches.get(finder.fromPatch)?.templateId==='builtin.faceTracker';
     }
+    // A wired socket supersedes its serialized default. Duplicate inputs,
+    // unknown operators and cycles must leave the original transform alone.
+    function scalar(p:Patch,port:string,active:Set<string>):Scalar|undefined{
+      const edge=wire(p,port);
+      if(edge===undefined){
+        const saved=value(p,port);
+        if(saved?.t==='double'&&typeof saved.v==='number'&&Number.isFinite(saved.v))return ()=>saved.v as number;
+        return;
+      }
+      if(!edge)return;
+      const from=patches.get(edge.fromPatch);
+      if(!from||from.modelName!=='template_patch_model'||active.has(from.identifier)||active.size>=32||--budget<0)return;
+      const op=from.templateId??'';
+      if(op==='builtin.group.mouthOpen'&&edge.fromPort==='1002'&&firstFace(from,'101'))return trackedMouthOpenness;
+      if(edge.fromPort!=='100'||from.variantInfo!==0||from.variadicInfo?.input!==2||
+        !['builtin.variadicMathMul','builtin.variadicMathAdd','builtin.variadicMathSub'].includes(op))return;
+      active.add(from.identifier);
+      const a=scalar(from,'1',active),b=scalar(from,'2',active);
+      active.delete(from.identifier);
+      if(!a||!b)return;
+      return xyz=>op==='builtin.variadicMathMul'?a(xyz)*b(xyz):op==='builtin.variadicMathAdd'?a(xyz)+b(xyz):a(xyz)-b(xyz);
+    }
+    let budget=0;
     function expression(edge:Wire,active:Set<string>):Sample|undefined{
       const p=patches.get(edge.fromPatch);
-      if(!p||p.modelName!=='template_patch_model'||active.has(p.identifier)||active.size>=32)return;
+      if(!p||p.modelName!=='template_patch_model'||active.has(p.identifier)||active.size>=32||--budget<0)return;
       const op=p.templateId??'',index=vertices[op]?.[String(edge.fromPort)];
+      if(op==='builtin.group.pack'&&p.variantInfo===14&&edge.fromPort==='100'){
+        active.add(p.identifier);
+        const x=scalar(p,'1',active),y=scalar(p,'2',active),z=scalar(p,'3',active);
+        active.delete(p.identifier);
+        if(x&&y&&z)return xyz=>[x(xyz),y(xyz),z(xyz)];
+        return;
+      }
       if(op==='builtin.value'&&edge.fromPort==='100'&&wire(p,'1')===undefined){
         const saved=value(p,'1');
         if(saved?.t==='vec3'&&Array.isArray(saved.v)&&saved.v.length===3&&saved.v.every(Number.isFinite))return ()=>saved.v as Vector;
@@ -91,14 +123,14 @@ export function facePositionPatches(project:Project,groups:Map<string,Object3D>,
       };
     }
     const writers=new Map<string,Patch[]>();
-    for(const p of patches.values())if(p.modelName==='consumer_patch_model'&&(p.objectProperty===1||p.objectProperty===3)&&p.object&&wire(p,'101')!==undefined){
+    for(const p of patches.values())if(p.modelName==='consumer_patch_model'&&(p.objectProperty===1||p.objectProperty===2||p.objectProperty===3)&&p.object&&wire(p,'101')!==undefined){
       const k=key(p.object,String(p.objectProperty)),list=writers.get(k)??[];list.push(p);writers.set(k,list);
     }
     for(const sinks of writers.values()){
       const sink=sinks[0],rows=objects.get(sink.object!);
       if(sinks.length!==1||rows?.length!==1)continue;
       const input=wire(sink,'101'),upstream=input&&patches.get(input.fromPatch);
-      if(input&&upstream?.templateId==='builtin.eyeball'&&firstFace(upstream)){
+      if(sink.objectProperty!==2&&input&&upstream?.templateId==='builtin.eyeball'&&firstFace(upstream)){
         const mode=sink.objectProperty===1?'position':'rotation';
         const side=input.fromPort===(mode==='position'?'102':'104')?'left':input.fromPort===(mode==='position'?'103':'105')?'right':undefined;
         if(side){
@@ -109,9 +141,16 @@ export function facePositionPatches(project:Project,groups:Map<string,Object3D>,
         }
         continue;
       }
-      if(sink.objectProperty!==1)continue;
+      if(sink.objectProperty!==1&&!(sink.objectProperty===2&&sink.variantInfo===10&&
+        ['3_d_object_instance_model','block_scene_model','sceneObject'].includes(rows[0].model)))continue;
+      budget=1024;
       const read=input&&expression(input,new Set());
-      if(read)bindings.push({object:groups.get(rows[0].id)!,read});
+      if(!read)continue;
+      const object=groups.get(rows[0].id)!;
+      if(sink.objectProperty===1){bindings.push({object,read});continue;}
+      const position=new Vector3(),orientation=new Quaternion(),size=new Vector3();
+      object.matrix.decompose(position,orientation,size);
+      if(orientation.toArray().every(Number.isFinite))bindings.push({object,read,scale:{position,orientation,size}});
     }
   }
   return bindings;
@@ -140,10 +179,15 @@ export function applyEyeBindings(bindings:EyeBinding[],frame?:TrackedFaceGeometr
 
 export function applyFacePositions(bindings:Binding[],positions:ArrayLike<number>){
   if(positions.length!==1293*3)return;
-  for(const {object,read} of bindings){
+  for(const {object,read,scale} of bindings){
     const value=read(positions);
-    if(!value.every(Number.isFinite))continue;
-    object.matrix.setPosition(value[0],value[1],value[2]);
+    if(!value.every(n=>Number.isFinite(Math.fround(n))))continue;
+    if(scale){
+      // Read translation after other live position inputs. Always compose
+      // absolute scale against the authored rotation, never last frame's size.
+      scale.position.setFromMatrixPosition(object.matrix);
+      object.matrix.compose(scale.position,scale.orientation,scale.size.fromArray(value));
+    }else object.matrix.setPosition(value[0],value[1],value[2]);
     object.matrixWorldNeedsUpdate=true;
   }
 }

@@ -8,6 +8,10 @@ Add a plane, face mesh or rectangle in a blank project. Leaving its material slo
 
 The preview is a Sparkle compatibility feature. Original Studio export behavior for an empty slot is still unverified. Run `node --test tests/surface-export.test.mjs` after setup to check the editable source and the Basic, ETC and PVR device profiles.
 
+## Tracked transforms and blocks
+
+The editable simulator follows the Mouth Open signal through scalar math, Pack and vector math to 3D Scale in Face Decoration, Head Decoration and Neck Decoration. The mouth signal uses an estimated lip gap relative to mouth width. Imported meshes inherit the scene layer of their block instance. Run `node --test tests/tracked-scale.test.mjs` after setup to check all three templates. Compiling these templates still requires additional graph and block support.
+
 ## Start locally
 
 Install Node.js 22.12+ (tested on Node 24) and Python 3.10+. From the root of your clone:
