@@ -19,6 +19,15 @@ import {scriptTextureCycle} from './script-texture-cycle';
 
 type FileTextureTiling={scaleU:number;scaleV:number;offsetU:number;offsetV:number};
 
+// A solid color is a valid input even when no Patch Editor output drives
+// the material. Feed it into the same light pass as a connected rectangle.
+function solidColor(packed:unknown):PatchProgram|undefined{
+  if(typeof packed==='string'&&/^0x[0-9a-f]{8}$/i.test(packed))packed=Number.parseInt(packed.slice(2),16);
+  if(typeof packed!=='number'||!Number.isInteger(packed)||packed<0||packed>0xffffffff)return;
+  const values=[packed>>>16&255,packed>>>8&255,packed&255,packed>>>24].map(v=>v/255);
+  return {terms:[{op:'constant',width:4,values}],output:0};
+}
+
 /** Source Canvas/Rectangle projection for the observed screen-space layouts.
  * World-space, opposing anchors and unsupported shader outputs are separate. */
 export class ScreenCanvas {
@@ -127,6 +136,24 @@ export class ScreenCanvas {
             if(seg)this.masks.set(material,{softness:seg.edgeSoftness,dilation:seg.dilationKernelWidth,
               invert:raw.invertMultiply===true||raw.multiplyMode==='invertAlphaOnly'});
             this.addRectangle(group,layout,material,camera,undefined,false,origin,map?{scaleU:1,scaleV:1,offsetU:0,offsetV:0}:undefined);
+            continue;
+          }
+          const shading=raw?.shadingParams;
+          if(raw?.modelName==='defaultMaterial'&&shading?.modelName==='materialLightingParams'&&
+            graph&&!graph.hasDiffuseMaterial(r.materialIdentifier)&&!graph.hasBaseColorMaterial(r.materialIdentifier)&&
+            ['alpha','replace'].includes(raw.blendMode)&&!raw.alphaTest&&
+            !Object.keys(raw).some(key=>/Texture(Name|Identifier)$/.test(key)&&raw[key])&&
+            shading.emissiveFactor===0xff000000&&shading.specularFactor===0xff000000&&
+            (raw.colorEncoding??'linear')==='linear'&&Number.isFinite(raw.opacity??1)){
+            const program=solidColor(shading.diffuseFactor);
+            if(!program)throw Error('Invalid compiled rectangle color.');
+            const patch=new PatchMaterial(core,project,program,raw.opacity??1);
+            patch.material.depthTest=!!raw.depthTestEnabled;
+            patch.material.depthWrite=!!raw.depthWriteEnabled;
+            patch.material.transparent=raw.blendMode==='alpha';
+            if(raw.lightingEnabled)this.lightScreen(patch,group,project,groups);
+            this.addRectangle(group,layout,patch.material,false,patch,false,origin);
+            pending.push(patch.ready.catch(fail));
             continue;
           }
           const lit=raw?.lightingEnabled===true&&raw.lightingParams?.specularReflectance===0xff000000;
@@ -272,6 +299,12 @@ export class ScreenCanvas {
       const person=seg&&(seg.modelType??0)===0&&m?.multiplyMode===2&&Number.isFinite(seg.edgeSoftness)&&seg.edgeSoftness>=0&&Number.isFinite(seg.dilationKernelWidth)&&seg.dilationKernelWidth>=0&&
         (!matteUv||((matteUv.scaleU??1)===1&&(matteUv.scaleV??1)===1&&!matteUv.offsetU&&!matteUv.offsetV&&!matteUv.rotation))&&
         (program||identifiers.get(m.diffuseTextureName)?.model==='cameraTexture')&&typeof m.invertMultiply==='boolean';
+      if(!program&&m&&[171,178,181].some(version=>project.versions.includes(version))&&!entry.world&&
+        [4,5,'replace','alpha'].includes(m.blendMode)&&[0,'linear'].includes(m.colorEncoding)&&
+        !m.alphaTestEnabled&&!m.emissiveEnabled&&!['Diffuse','Specular','Emissive','Multiply','Normal','Reflective']
+          .some(role=>m['is'+role+'TextureIdentifierEnabled'])&&Number.isFinite(m.transparency)){
+        program=solidColor(m.diffuseFactor);
+      }
       const lit=program&&m?.lightingEnabled===true&&!entry.world&&!m.isSpecularTextureIdentifierEnabled&&
         !m.isNormalTextureIdentifierEnabled&&!m.isReflectiveTextureIdentifierEnabled&&m.specularTextureTransform&&
         m.emissiveEnabled===false;
@@ -345,7 +378,13 @@ export class ScreenCanvas {
       }else{
         const basic=new THREE.MeshBasicMaterial({color,opacity:alpha,transparent:m?.blendMode===5||m?.blendMode==='alpha'||alpha<1,
           depthTest:false,depthWrite:false,side:THREE.DoubleSide,toneMapped:false});
-        if(!m){this.checker??=createSparkFallbackTexture();basic.map=this.checker;}
+        if(!m){
+          this.checker??=createSparkFallbackTexture();basic.map=this.checker;
+          // The same checker ships as a top-down PNG in the device profile.
+          // Use the file-image UV convention for both presentations.
+          if(n.model==='rectangle_model'&&[171,181].some(v=>project.versions.includes(v)))
+            tiling={scaleU:1,scaleV:1,offsetU:0,offsetV:0};
+        }
         if(fileImage)basic.map=fileImage;
         if(cameraTexture){
           this.byCamera.push(basic);

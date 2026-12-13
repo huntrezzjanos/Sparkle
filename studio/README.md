@@ -2,6 +2,12 @@
 
 This is the editable TypeScript and Vite application behind [Sparkle](https://huntrezz.com/sparkle/). The root Python launcher runs the published browser distribution.
 
+## Working with materials
+
+Add a plane, face mesh or rectangle in a blank project. Leaving its material slot empty displays the editor checkerboard. Sparkle packages that preview as an unlit PNG for playback and keeps the editable slot empty. Assign a material to replace the checkerboard. A face mesh used to extract a texture stays separate from this preview.
+
+The preview is a Sparkle compatibility feature. Original Studio export behavior for an empty slot is still unverified. Run `node --test tests/surface-export.test.mjs` after setup to check the editable source and the Basic, ETC and PVR device profiles.
+
 ## Start locally
 
 Install Node.js 22.12+ (tested on Node 24) and Python 3.10+. From the root of your clone:

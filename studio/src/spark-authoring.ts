@@ -481,6 +481,28 @@ export function createMaterial(core:CompatibilityCore,project:Project,node?:Scen
   return apply(core,project,changes,node?.identifier??object.identifier);
 }
 export const createSurfaceMaterial=createMaterial;
+/** Build a temporary copy for the device compiler. The saved source stays unbound. */
+export function bindPreviewSurfaces(core:CompatibilityCore,project:Project){
+  const scope=mainSourceScene(project);
+  if(!scope||!canCreateMaterial(project))return;
+  const surfaces=project.nodes.filter(node=>{
+    if(node.document!==scope.scene.document||!node.pointer.startsWith(scope.scene.pointer+'/children/')||
+      !node.identifier||!['plane','facehigh','rectangle_model'].includes(node.model))return false;
+    const p=properties(node);
+    if(p.materialIdentifier!==undefined&&p.materialIdentifier!=='')return false;
+    if(node.model==='facehigh')return scope.version===171&&p.isMaterialIdentifierEnabled===true&&
+      (p.extractedTextureIdentifiers===undefined||(Array.isArray(p.extractedTextureIdentifiers)&&p.extractedTextureIdentifiers.length===0))&&!p.drawHalo;
+    return p.isMaterialIdentifierEnabled===false;
+  });
+  if(!surfaces.length)return;
+  const material=makeDefaultMaterial(project);
+  material.lightingEnabled=false;
+  const changes=[insertMaterial(project,material),...surfaces.map(node=>patch(node,{
+    isMaterialIdentifierEnabled:true,materialIdentifier:material.identifier
+  }))];
+  return {copy:apply(core,project,changes,material.identifier).project,identifier:material.identifier,
+    surfaces:surfaces.map(n=>n.identifier!)};
+}
 export function extractCameraTexture(core:CompatibilityCore,project:Project,node:SceneNode,action:CameraAction='color'):AuthoredChange {
   return changeCameraExtraction(core,project,node,action);
 }

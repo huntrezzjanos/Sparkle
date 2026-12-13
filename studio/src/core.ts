@@ -244,6 +244,23 @@ export class CompatibilityCore {
       const {compileLegacyEffect}=await import('./legacy-effect.mjs');
       return compileLegacyEffect(this.exportNative(project),project.name);
     }
+    try{return await this.compileEditable(project);}
+    catch(error){
+      // Existing compilers take priority, including intentionally invisible
+      // extraction meshes. Only retry the known missing-surface failures.
+      if(!(error instanceof Error)||project.preview.compiled_document||project.source_extension==='arexport'||
+        !project.versions.some(v=>v===171||v===181)||
+        !/^(Unbound face mesh |Unsupported native rectangle layout\.|The native writer requires a rigid 0\.1 m Plane )/.test(error.message))throw error;
+      const {bindPreviewSurfaces}=await import('./spark-authoring');
+      const preview=bindPreviewSurfaces(this,project);
+      if(!preview)throw error;
+      const saved=this.exportNative(project);
+      const compiled=await this.compileEditable(preview.copy);
+      const {writePreviewSurfaces}=await import('./preview-surface-export');
+      return writePreviewSurfaces(compiled,saved,preview.identifier,preview.surfaces);
+    }
+  }
+  private async compileEditable(project:Project):Promise<NativeSparkExport>{
     try {
       return await this.compileWithStudioCore(project);
     } catch (primaryError) {
