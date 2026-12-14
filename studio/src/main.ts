@@ -18,6 +18,7 @@ import {ExportSimulator} from './export-simulator';
 import {mirrorLighting} from './mirror-lighting';
 import {VideoPreview} from './studio-video-preview';
 import {ImagePreview,imageTimeline,firstWorldImage,isPhoto,simulationImages} from './simulation-images';
+import {installVideoCredits,motionMovie,motionVideos,preferredMotion,type MotionKind} from './simulation-motion';
 import {StudioRecording} from './studio-recording';
 import {assetGroups} from './studio-assets';
 import {StudioManipulator,type LocalEdit} from './studio-manipulator';
@@ -128,6 +129,16 @@ let previewRevision=0;
 let studioSource:'recording'|'neutral'|'camera'|'clip'='recording';
 let previewInput:VideoPreview|ImagePreview|undefined;
 const selectedMedia:Record<CameraSide,string>={front:'recording',back:firstWorldImage??'recording'};
+const selectedMotion:Partial<Record<MotionKind,string>>={};
+let motionKind:MotionKind|undefined;
+function selectedSource(){
+  if(simulatedSide==='front'&&motionKind)return selectedMotion[motionKind]??motionMovie(motionKind)??'recording';
+  return selectedMedia[simulatedSide];
+}
+function rememberSource(value:string){
+  if(simulatedSide==='front'&&motionKind)selectedMotion[motionKind]=value;
+  else selectedMedia[simulatedSide]=value;
+}
 let pendingMedia=false;
 let inputRevision=0;
 let frameTimes:readonly number[]=[];
@@ -161,7 +172,9 @@ function addSourceChoice(name:string,value:string){
   const label=document.createElement('label'),radio=document.createElement('input');
   radio.type='radio';radio.name='simulation-source';radio.value=value;radio.checked=value==='recording';
   label.append(radio);
-  const portrait=portraits['./artwork/simulation/'+name+'.jpg'];
+  const motion=motionVideos.get(value);
+  const portrait=motion?.cover??portraits['./artwork/simulation/'+name+'.jpg'];
+  if(motion)label.dataset.motion=motion.kind;
   const photo=simulationImages.get(value);
   if(portrait){
     const img=new Image(40,40);img.src=portrait;img.alt='';label.append(img);
@@ -178,8 +191,13 @@ function mediaHeading(name:string){
   const heading=document.createElement('span');
   heading.className='media-heading';heading.textContent=name;element('simulation-grid').append(heading);
 }
-mediaHeading('Videos');
+mediaHeading('Faces');
 for(const [name,value] of [...clipEntries,['Dolapo','recording']].sort(([a],[b])=>a.localeCompare(b)))addSourceChoice(name,value);
+for(const kind of ['body','hand'] as const){
+  mediaHeading(kind==='body'?'Dance & body':'Hands');
+  for(const [value,item] of motionVideos)if(item.kind===kind)addSourceChoice(item.label,value);
+}
+installVideoCredits(element('simulation-videos'));
 for(const side of ['back','front'] as const){
   mediaHeading(side==='back'?'World images':'Portrait images');
   for(const [value,item] of simulationImages)if(item.side===side)addSourceChoice(item.label,value);
@@ -215,7 +233,7 @@ customInput.onchange=()=>{
   const file=customInput.files?.[0];customInput.value='';if(!file)return;
   const value='custom-'+(++customSerial);
   customClips.set(value,file);addSourceChoice(file.name,value);
-  selectedMedia[simulatedSide]=value;
+  rememberSource(value);
   const radio=sourceChoices.get(value)!;radio.checked=true;
   const remove=document.createElement('button');
   remove.type='button';remove.textContent='×';remove.className='remove-source';
@@ -227,6 +245,7 @@ customInput.onchange=()=>{
     entry.remove();sourceChoices.delete(value);customClips.delete(value);
     if(selectedMedia.front===value)selectedMedia.front='recording';
     if(selectedMedia.back===value)selectedMedia.back=firstWorldImage??'recording';
+    for(const kind of ['body','hand'] as const)if(selectedMotion[kind]===value)delete selectedMotion[kind];
     if(active)useMediaForSide();
   };
   entry.scrollIntoView({block:'nearest'});
@@ -331,7 +350,7 @@ function setSimulationCamera(side:CameraSide){
 }
 targetButton.onclick=()=>{simulateTarget=!simulateTarget;setSimulationCamera(simulatedSide);};
 function useMediaForSide(){
-  const choice=sourceChoices.get(selectedMedia[simulatedSide])??sourceChoices.get('recording')!;
+  const choice=sourceChoices.get(selectedSource())??sourceChoices.get('recording')!;
   choice.checked=true;
   choice.parentElement?.scrollIntoView({block:'nearest'});
   void selectSimulation();
@@ -354,7 +373,7 @@ async function selectSimulation(){
   const custom=customClips.get(value);
   const photo=simulationImages.has(value)||isPhoto(custom);
   const freeTime=!!custom&&!photo;
-  frameTimes=photo?imageTimeline:live||custom?[]:clipTimes[label as keyof typeof clipTimes];
+  frameTimes=photo?imageTimeline:live||custom?[]:motionVideos.get(value)?.frames??clipTimes[label as keyof typeof clipTimes]??[];
   function report(ready:boolean,playing:boolean,seconds:number,duration:number){
     if(inputRevision!==revision)return;
     clipDuration=duration;
@@ -373,7 +392,7 @@ async function selectSimulation(){
   function failed(error:unknown){
     if(inputRevision!==revision)return;
     notify(String(error),true);
-    if(selectedMedia[simulatedSide]===value)selectedMedia[simulatedSide]='recording';
+    if(selectedSource()===value)rememberSource('recording');
     useMediaForSide();
   }
   report(false,false,0,0);
@@ -404,7 +423,7 @@ sourcePicker.onchange=event=>{
     const value=event.target.value;
     if(!isCamera(value)){
       simulatedSide=simulationImages.get(value)?.side??(customClips.has(value)?simulatedSide:'front');
-      selectedMedia[simulatedSide]=value;
+      rememberSource(value);
     }
     void selectSimulation();
   }
@@ -671,8 +690,9 @@ function markClean(snapshot=project){cleanProject=snapshot;updateDirty();}
 function beginDocument(next:Project,stem=next.name,blank=false){
   guide.clear();
   simulatedSide=initialRecordedSide(next);
+  motionKind=preferredMotion(next);
   if(studioSource==='recording'||studioSource==='clip'){
-    pendingMedia=sourcePicker.querySelector<HTMLInputElement>('input:checked')?.value!==selectedMedia[simulatedSide];
+    pendingMedia=sourcePicker.querySelector<HTMLInputElement>('input:checked')?.value!==selectedSource();
     if(pendingMedia)releaseInput();
   }
   planeFit=undefined;

@@ -20,6 +20,14 @@ This is a playback conversion. The original Meta text compiler has yet to be ver
 
 The editable simulator follows the Mouth Open signal through scalar math, Pack and vector math to 3D Scale in Face Decoration, Head Decoration and Neck Decoration. The mouth signal uses an estimated lip gap relative to mouth width. Imported meshes inherit the scene layer of their block instance. Run `node --test tests/tracked-scale.test.mjs` after setup to check all three templates. Compiling these templates still requires additional graph and block support.
 
+## Previewing dance and hand motion
+
+Open the camera icon in the left toolbar. Under **Real-Time Simulation**, choose **Dance & body** or **Hands**. The six silent recordings load on selection. Pause, step or drag the timeline to check a pose in both the simulator and the viewport. Use **Motion video credits** for the source, author and license of each cropped excerpt.
+
+Sparkle reads the active scene's saved body and hand capabilities and recognized tracking patches. Body scenes default to Robot dance, hand scenes to Hand alphabet. A project using both starts with the full-body recording. Choose a different recording to override the default for that category during the session. The selection does not change the saved project.
+
+These are supplemental clips. The corresponding movies and template assignments from Spark's online preview catalog remain unrecovered. Choosing a recording does not establish that every body or hand patch in an imported effect can run. After restoring assets, run `node --test tests/simulation-sources.test.mjs` to check project selection and the recording timelines.
+
 ## Previewing back-camera effects
 
 Open **World Object**, **Object Reveal**, **2D Stickers**, **3D Stickers** or **3D Animated Poster**. Studio starts on an indoor scene for projects whose visual content is attached to a single supported rear tracker. Use **Simulator options → Back Camera** to switch sides. Each side remembers the last source you selected in this session. Live video follows the actual device facing when reported.
