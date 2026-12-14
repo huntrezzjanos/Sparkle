@@ -28,6 +28,14 @@ Sparkle reads the active scene's saved body and hand capabilities and recognized
 
 These are supplemental clips. The corresponding movies and template assignments from Spark's online preview catalog remain unrecovered. Choosing a recording does not establish that every body or hand patch in an imported effect can run. After restoring assets, run `node --test tests/simulation-sources.test.mjs` to check project selection and the recording timelines.
 
+### Trying a hand attachment
+
+Start a blank project. Choose **Add → Scene Understanding → Hand Tracker**. Leave the tracker selected and choose **Add → 3D Object → Plane**. The checkerboard shows where a material could go. Change the simulation to **Counting** and step from the beginning. The plane appears with the hand and follows its center. Save the project to keep the hierarchy and authored offsets. Returning to the project selects the default hand clip again in a fresh session.
+
+The six added recordings include positions computed offline using the v181 HandTrackingV2 network, with compatibility implementations of older inference operations. In `src/simulation-hand-centers.json`, each 24 fps frame stores two normalized x, y pairs in units of 1/4096. A missing hand has coordinates of −1. Coordinates apply at the project focal distance. The simulator leaves authored transforms intact. The track association and smoothing are approximations, and detection can miss a hand or swap hands during fast motion. These tracks cover saved hand-tracker objects directly under Focal Distance in Studio. Live hand inference, new recordings, gesture patches, 3D hand rotation and compiled hand playback remain open.
+
+The tracks are derived from the six clips in `src/simulation-motion.ts`. Each track carries the same attribution and license as its corresponding clip, including the share-alike terms for Jumping jacks and Hand alphabet. Open **Motion video credits** for author, source and license links.
+
 ## Previewing back-camera effects
 
 Open **World Object**, **Object Reveal**, **2D Stickers**, **3D Stickers** or **3D Animated Poster**. Studio starts on an indoor scene for projects whose visual content is attached to a single supported rear tracker. Use **Simulator options → Back Camera** to switch sides. Each side remembers the last source you selected in this session. Live video follows the actual device facing when reported.

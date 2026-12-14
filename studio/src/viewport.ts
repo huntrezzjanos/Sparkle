@@ -152,6 +152,17 @@ export class Viewport {
   private framedDocument='';
   private nodeGroups=new Map<string,THREE.Object3D>();
   private sourceCamera=new SourceCameraVisibility();
+  private recordedHands:THREE.Group[]=[];
+  placeRecordedHands(centers:readonly number[],offset:number,image:{width:number;height:number},camera:Calibration){
+    // Apply the detected box center in camera space, above the original
+    // local transform. Both views use the image's uncropped calibration.
+    for(const [slot,gate] of this.recordedHands.entries()){
+      const u=centers[offset+slot*2],v=centers[offset+slot*2+1];
+      gate.visible=u>=0&&v>=0;
+      if(gate.visible)gate.position.set((image.width*u/4096-camera.cx)*this.focalDepth/camera.fx,
+        (camera.cy-image.height*v/4096)*this.focalDepth/camera.fy,0);
+    }
+  }
   private startingPose=new Map<THREE.Object3D,THREE.Matrix4>();
   private simulatedTarget?:string;
   setCameraSide(side:CameraSide){
@@ -684,6 +695,7 @@ export class Viewport {
     }
   }
   resetMotion(){
+    for(const gate of this.recordedHands){gate.visible=true;gate.position.set(0,0,0);}
     if(this.screenVideo){
       this.screenVideo.video.removeEventListener('resize',this.resizeScreenVideo);
       this.screenVideo.scene.background=null;this.screenVideo.texture.dispose();this.screenVideo=undefined;
@@ -1402,6 +1414,7 @@ export class Viewport {
     this.cameraClipping=undefined;this.cameraKey='';
     const focus=project.preview.nodes.find(node=>node.model.toLowerCase()==='focaldistance');
     this.focalDepth=focus ? -focus.transform.position[2] : 0;
+    this.recordedHands=[];
     try{this.cameraClipping=projectCameraClipping(project);}catch(error){status.errors.push(error instanceof Error?error.message:String(error));}
     if(compiledDocument){
       if(retouchInputs.length||Object.values(project.preview.materials).some(m=>Object.keys(m.image_textures??{}).length)){
@@ -1524,7 +1537,13 @@ export class Viewport {
     if(placedEyes)status.errors.push('Inline eyeballs use original neutral fallback and recovered live center tracking. Iris position and eye rotation remain unresolved.');
     for(const node of project.preview.nodes){
       const parent=node.parent?this.nodeGroups.get(node.parent):this.objects;
-      if(parent)this.sourceCamera.attach(parent,this.nodeGroups.get(node.id)!,cameraRestrictions.get(node.id));
+      if(!parent)continue;
+      const object=this.nodeGroups.get(node.id)!;
+      if(node.model==='handtracker'&&node.parent===focus?.id&&this.focalDepth>0&&this.recordedHands.length<2){
+        const gate=new THREE.Group();
+        this.recordedHands.push(gate);gate.add(object);
+        this.sourceCamera.attach(parent,gate,cameraRestrictions.get(node.id));
+      }else this.sourceCamera.attach(parent,object,cameraRestrictions.get(node.id));
     }
     this.sourceEyes=[];
     this.facePositions=facePositionPatches(project,this.nodeGroups,this.sourceEyes);

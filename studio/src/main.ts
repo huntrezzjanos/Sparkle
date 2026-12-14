@@ -412,6 +412,12 @@ async function selectSimulation(){
       const focal=(image.width+image.height)/2,camera=mesh?.camera??{fx:focal,fy:focal,cx:image.width/2,cy:image.height/2};
       viewport?.applySimulatorFrame(mesh,image,camera,false,seconds);
       device?.applySimulatorFrame(mesh,image,camera,true,seconds);
+      const motion=motionVideos.get(value);
+      if(motion){
+        const offset=frameAtTime(Math.round(seconds*1000))*4;
+        viewport?.placeRecordedHands(motion.centers,offset,image,camera);
+        device?.placeRecordedHands(motion.centers,offset,image,camera);
+      }
       if(planePending)applyRecordedPlane();
       updatePersonMatte(image,photo?0:seconds);
       reportFrameTracking(!!mesh);
@@ -733,6 +739,17 @@ if(desktop?.setEditHistory){
 function commit(next:Project,record=true){
   const previous=project;
   if(record&&project){history.push(project);if(history.length>20)history.shift();future.length=0;}
+  // A newly inserted tracker can change the appropriate default without
+  // reopening the document. Leave live and custom camera selections alone.
+  const kind=preferredMotion(next);
+  if(kind!==motionKind){
+    const current=selectedSource();
+    motionKind=kind;
+    if(simulatedSide==='front'&&!customClips.has(current)&&
+      (studioSource==='recording'||studioSource==='clip')&&selectedSource()!==current){
+      pendingMedia=true;releaseInput();
+    }
+  }
   project=next;
   updateDirty();
   if(!project.nodes.some(n=>n.id===selected))selected='';

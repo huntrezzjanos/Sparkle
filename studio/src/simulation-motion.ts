@@ -1,5 +1,6 @@
 import type {Project} from './core';
 import {mainSourceScene} from './source-scene';
+import handTracks from './simulation-hand-centers.json';
 
 // These are separately credited recordings for Sparkle. They are not the
 // originals served by Skylight's dynamic preview media service.
@@ -15,13 +16,13 @@ const items=[
 ] as const;
 export type MotionKind='body'|'hand';
 interface Sample {
-  label:string;kind:MotionKind;cover:string;frames:readonly number[];
+  label:string;kind:MotionKind;cover:string;frames:readonly number[];centers:readonly number[];
 }
 export const motionVideos=new Map<string,Sample>();
 for(const item of items){
   const base='./artwork/simulation/movement/'+item.key;
   const source=recordings[base+'.webm'],cover=covers[base+'.jpg'];
-  if(source&&cover)motionVideos.set(source,{label:item.label,kind:item.kind,cover,
+  if(source&&cover)motionVideos.set(source,{label:item.label,kind:item.kind,cover,centers:handTracks[item.key].centers,
     frames:Array.from({length:item.frames},(_,i)=>Math.round(i*1000/24))});
 }
 
@@ -64,7 +65,7 @@ export function installVideoCredits(host:HTMLElement){
   dialog.className='motion-video-credits';dialog.setAttribute('aria-labelledby','motion-video-title');
   const heading=document.createElement('h2');heading.id='motion-video-title';heading.textContent='Motion video credits';
   const description=document.createElement('p');
-  description.textContent='Sparkle adds these dance, exercise and hand recordings to the Spark previews. These clips and thumbnails are cropped, resized, silent excerpts. Each retains the license shown.';
+  description.textContent='Sparkle adds these dance, exercise and hand recordings to the Spark previews. Each silent clip, cropped thumbnail and derived hand position track retains the license shown.';
   dialog.append(heading,description);
   for(const item of items){
     const line=document.createElement('p');

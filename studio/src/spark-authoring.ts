@@ -368,7 +368,7 @@ export function insertSceneObject(core:CompatibilityCore,project:Project,selecte
     const focus=mainSourceScene(project)!.focus;
     const selection=project.nodes.find(node=>node.id===selected);
     const parent=selection&&selection.document===focus.document&&
-      ['focalDistance','facetracker','sceneObject','plane','camera','mesh','master3dobject','3_d_object_instance'].includes(selection.model)
+      ['focalDistance','facetracker','handtracker','sceneObject','plane','camera','mesh','master3dobject','3_d_object_instance'].includes(selection.model)
       ?selection:focus;
     // v181 stores named enums in split scene files and ordinals in its v171 presets.
     const named=typeof properties(focus).cameraVisibility==='string';

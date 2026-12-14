@@ -1,6 +1,7 @@
 import {test,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 import {createServer} from 'vite';
 
 const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true}});
@@ -9,6 +10,7 @@ const {CompatibilityCore}=await server.ssrLoadModule('/src/core.ts');
 const {preferredMotion,motionMovie,motionVideos}=await server.ssrLoadModule('/src/simulation-motion.ts');
 const {simulationImages,imageTimeline,isPhoto,firstWorldImage}=await server.ssrLoadModule('/src/simulation-images.ts');
 const {mainSourceScene}=await server.ssrLoadModule('/src/source-scene.ts');
+const {insertSceneObject,newSparkDocument}=await server.ssrLoadModule('/src/spark-authoring.ts');
 const core=await CompatibilityCore.load(await readFile('public/studio-core.wasm'));
 const base=core.import(await readFile('src/artwork/templates/facemask.arprojpkg'),'camera.arprojpkg');
 
@@ -48,4 +50,32 @@ test('legacy and compiled producers only select footage within the active scene'
     patch,{document:'main.json',model:'component',properties_json:JSON.stringify({type:'builtin.handPicker'})}
   ]};
   assert.equal(preferredMotion(compiled),'hand');
+});
+
+test('all hand samples are indexed against the exact movie and clip frame count',async()=>{
+  const data=JSON.parse(await readFile('src/simulation-hand-centers.json','utf8'));
+  assert.equal(Object.keys(data).length,motionVideos.size);
+  for(const [key,track] of Object.entries(data)){
+    const bytes=await readFile('src/artwork/simulation/movement/'+key+'.webm');
+    assert.equal(createHash('sha256').update(bytes).digest('hex'),track.sha256);
+    const clip=[...motionVideos].find(([url])=>url.endsWith('/'+key+'.webm'))?.[1];
+    assert.equal(track.centers.length,clip.frames.length*4);
+    assert.deepEqual(clip.centers,track.centers);
+    assert.ok(clip.centers.every(n=>Number.isInteger(n)&&n>=-1&&n<=4096));
+    assert.ok(clip.centers.some(n=>n>0));
+  }
+  assert.deepEqual(data.counting.centers.slice(0,4),[-1,-1,-1,-1]);
+  assert.ok(data.counting.centers[24*4]<2048&&data.counting.centers[94*4]>2048);
+});
+
+test('new hand tracker selects motion and takes a child without moving its saved transform',()=>{
+  const a=insertSceneObject(core,newSparkDocument(core),'','Hand Tracker');
+  assert.equal(preferredMotion(a.project),'hand');
+  for(const kind of ['Plane','Null Object']){
+    const b=insertSceneObject(core,a.project,a.select,kind);
+    const node=b.project.preview.nodes.find(n=>n.id===b.select);
+    assert.equal(node.parent,a.select);
+    assert.deepEqual(node.transform.position,[0,0,0]);
+    assert.deepEqual(b.project.preview.nodes.find(n=>n.id===a.select).transform.position,[0,0,0]);
+  }
 });
