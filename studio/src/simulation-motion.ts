@@ -1,5 +1,6 @@
 import type {Project} from './core';
 import {mainSourceScene} from './source-scene';
+import {patchProgramOwner} from './patch-program-owner';
 import handTracks from './simulation-hand-centers.json';
 
 // These are separately credited recordings for Sparkle. They are not the
@@ -51,15 +52,13 @@ export function preferredMotion(project:Project):MotionKind|undefined {
     if(t==='builtin.bodyFinder'||t==='builtin.bodySelect')body=true;
     if(t==='builtin.handTracker'||t==='builtin.handPicker')hand=true;
   }
+  const vp=scene&&patchProgramOwner(project,scene.owner)?.program;
+  if(Array.isArray(vp?.patches))for(const p of vp.patches)operator(p?.templateId);
   for(const n of project.nodes){
-    if(n.document!==doc)continue;
+    if(n.document!==doc&&n.document!==scene?.scene.document)continue;
     if(n.model==='handtracker'||n.model==='hand_tracker_model'||n.model==='handTracker')hand=true;
     if(n.model==='patch_model')operator(JSON.parse(n.properties_json).prototype);
     if(n.model==='component')operator(JSON.parse(n.properties_json).type);
-    if(n===scene?.owner){
-      const vp=JSON.parse(n.properties_json).visual_programming;
-      if(Array.isArray(vp?.patches))for(const p of vp.patches)operator(p?.templateId);
-    }
   }
   return body?'body':hand?'hand':undefined;
 }

@@ -19,3 +19,6 @@
 .studio-welcome-brand { display:flex;align-items:center;gap:8px }
 .studio-welcome-brand img {width:48px;height:48px;object-fit:contain;border-radius:8px}
 .studio-welcome-brand-copy {display:grid;align-content:center}
+@media (min-width: 851px) {
+  .studio-welcome-brand .studio-welcome-brand-copy strong {font-size:32px}
+}

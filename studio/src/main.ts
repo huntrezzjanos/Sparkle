@@ -42,7 +42,8 @@ import {initialRecordedSide,recordedPlane,sourceCameraRestrictions,type CameraSi
 import {renderSceneLight} from './light-inspector';
 import {renderSceneLayer,createAndAssignSceneLayer,editLayerProperties,layerNodes} from './scene-layer';
 import {isVariadicMathTemplate,modernPatchPorts,modernPatchValues,renderPatchGraph,setPatchScalarPreview} from './patch-graph-view';
-import {addVariadicMathInput,connectVariadicMathInput,setVariadicMathValue} from './variadic-patch-authoring';
+import {addVariadicMathInput,connectVariadicMathInput,setVariadicMathValue,insertPatch} from './variadic-patch-authoring';
+import {bodyReadouts} from './body-ports';
 import {installPatchBrowser} from './patch-browser';
 import {installCapturedMenuActions} from './captured-menu-actions';
 import {installStudioPreferences,renderDeviceInspector,deviceSelector} from './studio-preferences';
@@ -145,6 +146,7 @@ let inputRevision=0;
 let frameTimes:readonly number[]=[];
 let presentedFrame=0;
 let pendingFrame:number|undefined;
+let recordedBodyPoints:readonly number[]|undefined;
 let clipDuration=0;
 function frameAtTime(milliseconds:number){
   let lo=0,hi=frameTimes.length;
@@ -301,6 +303,7 @@ export function startRecording(){
   if(studioSource==='recording'&&readyRevision===previewRevision&&readyRevision)void recording.attach().catch(error=>{notify(String(error),true);playback.textContent='Recording unavailable';});
 }
 function releaseInput(){
+  recordedBodyPoints=undefined;
   personMatte?.reset();delete element('device-view').dataset.personMatteTime;
   ++inputRevision;previewInput?.dispose();previewInput=undefined;pendingFrame=undefined;
   presentedFrame=0;frameTimes=[];clipDuration=0;
@@ -418,6 +421,7 @@ async function selectSimulation(){
       device?.applySimulatorFrame(mesh,image,camera,true,seconds);
       if(motion){
         const frame=frameAtTime(Math.round(seconds*1000)),offset=frame*4;
+        recordedBodyPoints=bodies?.frames[frame];
         if(bodies){
           viewport?.placeRecordedBody(bodies,frame);
           device?.placeRecordedBody(bodies,frame);
@@ -1546,7 +1550,19 @@ installStudioPreferences(()=>{
 function refreshPatchClock(){
   if(document.hidden||!editorPreferences.realTimeValues||element('patch-editor').hidden)return;
   const time=(device??viewport)?.patchClockSeconds;if(time===undefined)return;
-  for(const output of document.querySelectorAll('#patch-canvas .patch-runtime-value'))output.textContent=time.toFixed(2);
+  for(const output of document.querySelectorAll('#patch-canvas .patch-runtime-value:not(.body-readout)'))output.textContent=time.toFixed(2);
+  const outputs=document.querySelectorAll<SVGTextElement>('#patch-canvas .body-readout');
+  if(outputs.length&&project){
+    const profile=currentDevice(),landscape=simulator.classList.contains('landscape');
+    const graph=element<HTMLSelectElement>('patch-graph-document').value;
+    const values=recordedBodyPoints&&bodyReadouts(project,graph,recordedBodyPoints,
+      landscape?profile.height:profile.width,landscape?profile.width:profile.height);
+    for(const output of outputs){
+      const value=values?.get(output.dataset.motionPort!);
+      const display=value?value.map(v=>String(Math.round(v))).join(', '):'';
+      if(output.textContent!==display)output.textContent=display;
+    }
+  }
 }
 let patchClockTimer=window.setInterval(refreshPatchClock,125);
 window.addEventListener('pagehide',()=>window.clearInterval(patchClockTimer));
@@ -1578,7 +1594,7 @@ installCapturedAssetMenu({
 });
 installPatchBrowser({
   graph:()=>element<HTMLSelectElement>('patch-graph-document').value,
-  insert:(template,document,graph,position)=>acceptAuthoring(core.authorAsset(project,{action:'insert_builtin',template,document,graph,position})),
+  insert:(template,document,graph,position)=>acceptAuthoring(insertPatch(core,project,document,graph,template,position)),
   notify
 });
 function setPanel(id:string,open:boolean){

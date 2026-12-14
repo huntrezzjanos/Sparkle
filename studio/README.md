@@ -36,6 +36,12 @@ The four body clips carry 24 fps poses computed offline with the preserved v181 
 
 This preview supports a single camera-space canvas and a white plane as a render-pass mask. It approximates mask edges and person association. Fast movements can lose a wrist or switch people. Live body inference, arbitrary render passes, the original final anti-aliasing shader and compiling the full workshop for Player remain open. No workshop project or model weights are included. Set `SPARKLE_BODY_PROJECT` to the local package path before running `node --test tests/body-motion.test.mjs` from the studio directory to include the workshop check.
 
+### Building a body graph
+
+Start a blank project and open the Patch Editor with **Ctrl+Alt+P**. Use **Add Patch** to place **Body Finder**, **Body Select** and **Right Arm 2D**. Connect **Bodies** to **Bodies**, then **Body** to **Body**. Left Arm 2D works the same way. Click the ports or focus each one and press Enter. With real-time values enabled, Count and the shoulder, elbow and wrist positions follow the selected recording. Use the camera menu to select **Charleston**, pause at frame 25, select Body Select and change **Index** from 0 to 1 in Properties. Negative coordinates can occur when someone is outside the simulator crop.
+
+Saving and reopening the project keeps the graph and selected index. An empty v181 `.patches` file gains its first graph on insertion. Blank and split projects use the port numbers from the saved workshop above. Compatibility with Meta's original compiler is unverified. These four patches expose numeric values during recorded preview. They do not automatically move a scene object. Unsupported inputs, missing people and disconnected paths leave the corresponding coordinates blank.
+
 ### Trying a hand attachment
 
 Start a blank project. Choose **Add → Scene Understanding → Hand Tracker**. Leave the tracker selected and choose **Add → 3D Object → Plane**. The checkerboard shows where a material could go. Change the simulation to **Counting** and step from the beginning. The plane appears with the hand and follows its center. Save the project to keep the hierarchy and authored offsets. Returning to the project selects the default hand clip again in a fresh session.

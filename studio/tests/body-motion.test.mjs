@@ -89,6 +89,63 @@ test('frame stepping, direct seek and replay agree on the recorded dancer',()=>{
   g.seek(data,24);assert.equal(value()[0],a);
 });
 
+async function authorMotion(split){
+  const {CompatibilityCore}=await server.ssrLoadModule('/src/core.ts');
+  const {newSparkDocument}=await server.ssrLoadModule('/src/spark-authoring.ts');
+  const {currentPatchProgram}=await server.ssrLoadModule('/src/current-patch-program.ts');
+  const {insertPatch,connectVariadicMathInput,setVariadicMathValue}=await server.ssrLoadModule('/src/variadic-patch-authoring.ts');
+  const {modernPatchPorts}=await server.ssrLoadModule('/src/patch-graph-view.ts');
+  const {preferredMotion}=await server.ssrLoadModule('/src/simulation-motion.ts');
+  const {bodyReadouts}=await server.ssrLoadModule('/src/body-ports.ts');
+  const core=await CompatibilityCore.load(await readFile('public/studio-core.wasm'));
+  const start=split?core.import(await readFile(split),'separate.arprojpkg'):newSparkDocument(core);
+  const doc=split?Object.keys(start.source_documents).find(k=>k.endsWith('.patches')):'main.json';
+  const vp=p=>currentPatchProgram(p,doc);
+  let project=start,graph=vp(start).graphs[0]?.identifier??'';
+  assert.equal(preferredMotion(start),undefined);
+  if(split)assert.equal(graph,'');
+  const ids=[];
+  for(const name of ['bodyFinder','bodySelect','bodyRightArm2D','bodyLeftArm2D']){
+    const added=insertPatch(core,project,doc,graph,'builtin.'+name,[270*ids.length,0]);
+    project=added.project;
+    const node=project.nodes.find(n=>n.id===added.select);
+    ids.push(node.identifier);
+    assert.ok(modernPatchPorts(project,node).every(port=>port.enabled));
+    assert.equal(vp(project).graphs.length,1);
+    graph=vp(project).graphs[0].identifier;
+    assert.equal(preferredMotion(project),'body');
+  }
+  assert.equal(vp(start).graphs.length,split?0:1);
+  assert.throws(()=>insertPatch(core,project,doc,'','builtin.bodyFinder',[0,0]),/already has patch data/);
+  const wire=(a,b)=>connectVariadicMathInput(core,project,doc,graph,{fromPatch:ids[a],fromPort:'100',toPatch:ids[b],toPort:'1'});
+  assert.throws(()=>wire(0,2),/compatible/);
+  project=wire(0,1);project=wire(1,2);project=wire(1,3);
+  assert.equal(wire(1,3),project);
+  const frame=clips.get('Charleston').frames[24];
+  const values=(p,row=frame)=>bodyReadouts(p,doc+'#/visual_programming@'+graph,row,390,844);
+  const wrist=p=>values(p).get(ids[2]+'/102')?.map(Math.round);
+  assert.deepEqual(wrist(project),[228,383]);
+  assert.equal(values(project).size,7);
+  assert.deepEqual([...values(project,[]).values()],[[0]]);
+  const choose=v=>setVariadicMathValue(core,project,doc,graph,ids[1],'2',{t:'int',v});
+  for(const v of [-1,0.5])assert.throws(()=>choose(v),/nonnegative integer/);
+  assert.equal(wrist(choose(9)),undefined);
+  const changed=choose(1);
+  assert.deepEqual(wrist(changed),[-30,325]);
+  assert.deepEqual(wrist(project),[228,383]);
+  const saved=core.exportNative(changed);
+  const opened=core.import(saved.bytes,'Saved.'+saved.extension);
+  assert.deepEqual(values(opened),values(changed));
+  assert.equal(preferredMotion(opened),'body');
+  assert.equal(vp(opened).connections.length,3);
+  const removed=core.authorAsset(opened,{action:'disconnect_modern',document:doc,graph,to_patch:ids[2],to_port:'1'}).project;
+  assert.equal(wrist(removed),undefined);
+  assert.equal(values(removed).size,4);
+}
+test('a blank project can connect both arms, change dancer and reopen the saved graph',()=>authorMotion());
+if(process.env.SPARKLE_SPLIT_PROJECT)test('add a first graph to an empty v181 companion, keeping the wiring after save',
+  ()=>authorMotion(process.env.SPARKLE_SPLIT_PROJECT));
+
 // Optional compatibility check with a separately obtained workshop package.
 // No original project or model weights are bundled with these tests.
 if(process.env.SPARKLE_BODY_PROJECT)test('editable workshop runs its saved transforms, material and timing after renaming',async()=>{

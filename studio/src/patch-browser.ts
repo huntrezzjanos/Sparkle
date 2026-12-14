@@ -66,7 +66,24 @@ export function installPatchBrowser({graph,insert,notify}:Options){
   actions.append(documentation,add);right.append(detail,status,actions);browser.append(left,right);
   dialog.append(browser);document.body.append(dialog);
   let category=categories[0],chosen:Patch|undefined,reading=false,matches:Patch[]=[];
-  let target:Position=[0,0],targetGraph='',opener:HTMLElement|undefined,openCount=0;
+  let target:Position=[0,0],targetGraph='',opener:HTMLElement|undefined;
+  // A toolbar insertion continues the selected row. Reserve a clear column
+  // below the new card too, as the library includes arbitrarily tall patches.
+  function freePosition(center:DOMPoint):Position{
+    const cards=Array.from(canvas.querySelectorAll<SVGGElement>('g.patch-node'),node=>{
+      const rect=node.querySelector('rect')!,{e:x,f:y}=node.transform.baseVal.getItem(0).matrix;
+      return {x,y,right:x+rect.width.baseVal.value,bottom:y+rect.height.baseVal.value,selected:node.classList.contains('selected')};
+    });
+    const base=cards.find(c=>c.selected);
+    const [left,y]=patchGridPosition(base?base.right+36:center.x-100,base?base.y:center.y-40);
+    let x=left;
+    for(const card of cards.sort((a,b)=>a.x-b.x)){
+      if(card.bottom+20<=y||card.right+20<=x)continue;
+      if(card.x>=x+250)break;
+      x=patchGridPosition(card.right+36,y)[0];
+    }
+    return [x,y];
+  }
   const identity=(patch:Patch)=>patch.category+'|'+patch.id;
   function showDetail(){
     detail.replaceChildren();detail.scrollTop=0;dialog.classList.toggle('is-reading',reading);
@@ -125,16 +142,24 @@ export function installPatchBrowser({graph,insert,notify}:Options){
     if(split<0||graph()!==targetGraph){notify('Select the destination graph again.',true);close();return;}
     try{
       insert(chosen.id,targetGraph.slice(0,split),targetGraph.slice(split+marker.length),target);
-      category=chosen.category;openCount++;close();
+      category=chosen.category;close();
+      requestAnimationFrame(()=>{
+        const card=canvas.querySelector<SVGGElement>('g.patch-node.selected');
+        if(!card)return;
+        const r=card.getBoundingClientRect(),v=viewport.getBoundingClientRect();
+        if(r.right+16>v.right)viewport.scrollLeft+=r.right+16-v.right;
+        if(r.left-16<v.left)viewport.scrollLeft-=v.left-r.left+16;
+        if(r.bottom+16>v.bottom)viewport.scrollTop+=Math.min(r.bottom+16-v.bottom,r.top-v.top-16);
+        if(r.top-16<v.top)viewport.scrollTop-=v.top-r.top+16;
+      });
     }catch(error){status.textContent=error instanceof Error?error.message:String(error);}
   }
   function open(event?:MouseEvent){
     if(dialog.open)return;
     const bounds=viewport.getBoundingClientRect(),matrix=canvas.getScreenCTM();
     if(!matrix||!bounds.width)return;
-    const offset=event?0:(openCount%5)*18;
-    const screen=new DOMPoint(event?.clientX??bounds.left+bounds.width/2+offset,event?.clientY??bounds.top+bounds.height/2+offset);
-    const point=screen.matrixTransform(matrix.inverse());target=patchGridPosition(point.x,point.y);
+    const screen=new DOMPoint(event?.clientX??bounds.left+bounds.width/2,event?.clientY??bounds.top+bounds.height/2);
+    const point=screen.matrixTransform(matrix.inverse());target=event?patchGridPosition(point.x,point.y):freePosition(point);
     targetGraph=graph();opener=document.activeElement instanceof HTMLElement?document.activeElement:toggle;
     search.value='';reading=false;dialog.dataset.selectionColumn='categories';fillItems();dialog.showModal();
     const anchor=toggle.getBoundingClientRect(),gap=4;

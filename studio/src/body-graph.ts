@@ -1,11 +1,11 @@
 import type {Project,SceneNode} from './core';
 import {indexLegacyPorts,type LegacyPin} from './legacy-ports';
 import {transitionProgress} from './patch-signals';
+import {bodyPoint} from './body-ports';
 import type {BodyTrack} from './simulation-motion';
 
 type Vec=number[];
 type Read=()=>Vec;
-const limbs=new Map([['bodyRightArm2D',0],['bodyLeftArm2D',6],['bodyRightLeg2D',12],['bodyLeftLeg2D',18]]);
 const axes=['group.position','group.scale','group.rotation','group.sceneObjectVisible'];
 const passThrough=new Set(['group.input','group.output','broadcast.emitter','broadcast.receiver','value']);
 const math=new Map<string,(a:number,b:number)=>number>([
@@ -126,19 +126,13 @@ export class BodyGraph {
     const num=(i:number)=>{const v=vec(i);return ()=>single(v());};
     const fixed=(i:number)=>single(constant(this.literal(input(i))));
     if(op==='bodyFinder'&&tag===101){this.seenBody=true;return ()=>[this.points.length/24];}
-    const limb=limbs.get(op);
-    if(limb!==undefined&&[100,101,102].includes(tag)){
+    if(/^body(Left|Right)(Arm|Leg)2D$/.test(op)&&[100,101,102].includes(tag)){
       const body=input(1),finder=this.input(body.owner,1);
       if(body.input||body.tag!==100||this.kind(body.owner)!=='bodySelect'||
         finder.input||finder.tag!==100||this.kind(finder.owner)!=='bodyFinder')throw Error('Missing Body Finder or Body Select.');
       const index=this.read(this.input(body.owner,2),depth+1);
       this.seenBody=true;
-      return ()=>{
-        const i=single(index()),offset=i*24+limb+(tag-100)*2;
-        if(!Number.isInteger(i)||i<0||offset+1>=this.points.length)return [NaN,NaN];
-        const span=Math.max(this.width,this.height);
-        return [this.width/2+span*(this.points[offset]/4096-.5),this.height/2+span*(this.points[offset+1]/4096-.5)];
-      };
+      return ()=>bodyPoint(this.points,single(index()),op,tag,this.width,this.height)??[NaN,NaN];
     }
     if(op==='group.device'&&tag===100)return ()=>[this.width,this.height];
     if(op==='group.device'&&tag===101)return ()=>[1];
