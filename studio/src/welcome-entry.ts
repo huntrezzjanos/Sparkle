@@ -91,6 +91,7 @@ export function openWelcome(): void {
       folderPicker.remove();
       app.inert = false;
       app.style.removeProperty('visibility');
+      studio.startRecording();
       document.title = studio.studioWindowTitle();
       app.querySelector<HTMLElement>('.spark-menu > .menu > button')?.focus({preventScroll:true});
     } catch (error) {

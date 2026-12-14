@@ -1,5 +1,5 @@
 {
-  "origin": "https://6b18ce30dbe5128295f77b0e--huntrezz.netlify.app",
+  "origin": "https://6b1f448465b4d7a6f950b1b6--huntrezz.netlify.app",
   "files": {
     "src/artwork/sparkle_logo.jpg": {
       "path": "/sparkle/brand/sparkle_logo.jpg",
@@ -746,6 +746,34 @@
     "public/assets/face/f14fa13a969c4e1c6cb342b83a1f8a52f9a3f3436d178c88cef91d555c242e7f.bin": {
       "path": "/sparkle/assets/face/f14fa13a969c4e1c6cb342b83a1f8a52f9a3f3436d178c88cef91d555c242e7f.bin",
       "sha256": "f14fa13a969c4e1c6cb342b83a1f8a52f9a3f3436d178c88cef91d555c242e7f"
+    },
+    "src/artwork/simulation/pc-karen-busy.webp": {
+      "path": "/sparkle/assets/pc-karen-busy-co_o-g2b-5f1585a3b69d15fc0210107b06a71e534dfa68f69a7b753e239266af7db9f63e.webp",
+      "sha256": "5f1585a3b69d15fc0210107b06a71e534dfa68f69a7b753e239266af7db9f63e"
+    },
+    "src/artwork/simulation/pc-karen-flat.webp": {
+      "path": "/sparkle/assets/pc-karen-flat-5kmnvqht-f64b323a913fe2469958c1cb82e791a020f5c171980b3254e5de279a4d7631d6.webp",
+      "sha256": "f64b323a913fe2469958c1cb82e791a020f5c171980b3254e5de279a4d7631d6"
+    },
+    "src/artwork/simulation/pc-karen-sitting.webp": {
+      "path": "/sparkle/assets/pc-karen-sitting-cq0shpkv-00772a0db4f6651ec62b39dc3c55d7bd50ad6d7f5cec0d317a8fa18e748c2f69.webp",
+      "sha256": "00772a0db4f6651ec62b39dc3c55d7bd50ad6d7f5cec0d317a8fa18e748c2f69"
+    },
+    "src/artwork/simulation/pc-petra.webp": {
+      "path": "/sparkle/assets/pc-petra-cosj-cag-3f388850d3f0a87f544338fb8d66a61e0788110abd45930a0cc0b015708e7a85.webp",
+      "sha256": "3f388850d3f0a87f544338fb8d66a61e0788110abd45930a0cc0b015708e7a85"
+    },
+    "src/artwork/simulation/pc-world-indoors.webp": {
+      "path": "/sparkle/assets/pc-world-indoors-dorrjswl-5b6cbfe562aa1e3cb699a119e3da41581c754e6a191886aabf32d9271cecf424.webp",
+      "sha256": "5b6cbfe562aa1e3cb699a119e3da41581c754e6a191886aabf32d9271cecf424"
+    },
+    "src/artwork/simulation/pc-world-park1.webp": {
+      "path": "/sparkle/assets/pc-world-park1-ckfjlgt2-7d226be1173c662ed19975e8043b07df1d00bd785485dc0159b6dba116362474.webp",
+      "sha256": "7d226be1173c662ed19975e8043b07df1d00bd785485dc0159b6dba116362474"
+    },
+    "src/artwork/simulation/pc-world-park2.webp": {
+      "path": "/sparkle/assets/pc-world-park2-b0xafomx-1ae6a17f0f87df63176a1437cf077544945865a5c607e2e37990282db2fefb8e.webp",
+      "sha256": "1ae6a17f0f87df63176a1437cf077544945865a5c607e2e37990282db2fefb8e"
     }
   }
 }

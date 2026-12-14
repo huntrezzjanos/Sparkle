@@ -22,7 +22,9 @@ The editable simulator follows the Mouth Open signal through scalar math, Pack a
 
 ## Previewing back-camera effects
 
-Open **World Object**, **Object Reveal**, **2D Stickers**, **3D Stickers** or **3D Animated Poster** and play the recording. Studio selects the back camera for projects whose visual content is attached to a single supported rear tracker. Use **Simulator options → Back Camera** to switch sides on the same footage. With a live camera, Studio follows the actual device facing when reported.
+Open **World Object**, **Object Reveal**, **2D Stickers**, **3D Stickers** or **3D Animated Poster**. Studio starts on an indoor scene for projects whose visual content is attached to a single supported rear tracker. Use **Simulator options → Back Camera** to switch sides. Each side remembers the last source you selected in this session. Live video follows the actual device facing when reported.
+
+Click the video camera in the left toolbar to open **Real-Time Simulation**. Choose a face video, world image or portrait, or use **+** to try a video or image from your device. Local media stays in the browser session. The seven images are downsampled previews from Studio v181. A still runs the effect on a 15-second loop at 30 frames per second. Pause, step and scrub to inspect the animation. The indoor default is a Sparkle choice. The exact media assignments from the online catalog have yet to be recovered.
 
 World Object and Object Reveal place the simulated surface automatically. The simulator starts with the saved focal distance and moves the surface back if the artwork would be cropped. In 2D Stickers and 3D Stickers, tap to place, then choose a sticker. Turn on **Simulate Touch** to drag, tap again to reposition, or use two fingers to scale and rotate on supported touch displays. In Object Reveal, press and hold while the recording plays to reverse the reveal. Preview placement leaves the saved project unchanged.
 

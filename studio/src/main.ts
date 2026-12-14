@@ -17,6 +17,7 @@ import {openCurrentEffect} from './viewer-transfer';
 import {ExportSimulator} from './export-simulator';
 import {mirrorLighting} from './mirror-lighting';
 import {VideoPreview} from './studio-video-preview';
+import {ImagePreview,imageTimeline,firstWorldImage,isPhoto,simulationImages} from './simulation-images';
 import {StudioRecording} from './studio-recording';
 import {assetGroups} from './studio-assets';
 import {StudioManipulator,type LocalEdit} from './studio-manipulator';
@@ -125,7 +126,9 @@ try {
 } catch {playback.textContent='Device preview unavailable';}
 let previewRevision=0;
 let studioSource:'recording'|'neutral'|'camera'|'clip'='recording';
-let previewInput:VideoPreview|undefined;
+let previewInput:VideoPreview|ImagePreview|undefined;
+const selectedMedia:Record<CameraSide,string>={front:'recording',back:firstWorldImage??'recording'};
+let pendingMedia=false;
 let inputRevision=0;
 let frameTimes:readonly number[]=[];
 let presentedFrame=0;
@@ -159,14 +162,28 @@ function addSourceChoice(name:string,value:string){
   radio.type='radio';radio.name='simulation-source';radio.value=value;radio.checked=value==='recording';
   label.append(radio);
   const portrait=portraits['./artwork/simulation/'+name+'.jpg'];
+  const photo=simulationImages.get(value);
   if(portrait){
     const img=new Image(40,40);img.src=portrait;img.alt='';label.append(img);
+  }else if(photo){
+    const img=new Image(40,40);img.dataset.src=value;img.alt='';label.append(img);
+    label.dataset.side=photo.side;label.dataset.photo='true';
   }else label.className=isCamera(value)?'live-source':'custom-source';
   const caption=document.createElement('span');caption.textContent=name;label.append(caption);
   label.title=name;
   element(isCamera(value)?'simulation-cameras':'simulation-grid').append(label);sourceChoices.set(value,radio);
 }
-for(const [name,value] of [['Live camera','camera'],...[...clipEntries,['Dolapo','recording']].sort(([a],[b])=>a.localeCompare(b))])addSourceChoice(name,value);
+addSourceChoice('Live camera','camera');
+function mediaHeading(name:string){
+  const heading=document.createElement('span');
+  heading.className='media-heading';heading.textContent=name;element('simulation-grid').append(heading);
+}
+mediaHeading('Videos');
+for(const [name,value] of [...clipEntries,['Dolapo','recording']].sort(([a],[b])=>a.localeCompare(b)))addSourceChoice(name,value);
+for(const side of ['back','front'] as const){
+  mediaHeading(side==='back'?'World images':'Portrait images');
+  for(const [value,item] of simulationImages)if(item.side===side)addSourceChoice(item.label,value);
+}
 let cameraListRevision=0;
 async function refreshCameras(){
   const revision=++cameraListRevision;
@@ -180,7 +197,7 @@ async function refreshCameras(){
     if(!value.startsWith(cameraPrefix)||named.has(value))continue;
     const active=radio.checked;
     radio.parentElement!.remove();sourceChoices.delete(value);
-    if(active){sourceChoices.get('recording')!.checked=true;void selectSimulation();}
+    if(active)useMediaForSide();
   }
   for(const [value,name] of named){
     const radio=sourceChoices.get(value);
@@ -198,6 +215,7 @@ customInput.onchange=()=>{
   const file=customInput.files?.[0];customInput.value='';if(!file)return;
   const value='custom-'+(++customSerial);
   customClips.set(value,file);addSourceChoice(file.name,value);
+  selectedMedia[simulatedSide]=value;
   const radio=sourceChoices.get(value)!;radio.checked=true;
   const remove=document.createElement('button');
   remove.type='button';remove.textContent='×';remove.className='remove-source';
@@ -207,8 +225,11 @@ customInput.onchange=()=>{
   remove.onclick=()=>{
     const active=radio.checked;
     entry.remove();sourceChoices.delete(value);customClips.delete(value);
-    if(active){sourceChoices.get('recording')!.checked=true;void selectSimulation();}
+    if(selectedMedia.front===value)selectedMedia.front='recording';
+    if(selectedMedia.back===value)selectedMedia.back=firstWorldImage??'recording';
+    if(active)useMediaForSide();
   };
+  entry.scrollIntoView({block:'nearest'});
   void selectSimulation();
 };
 
@@ -248,7 +269,12 @@ const recording=new StudioRecording((pose,image,camera,_index,mediaTimeSeconds)=
   timeline.value=String(state.requestedFrame??state.frame);
   if(state.ready)element('face-motion-status').textContent='Dolapo · '+(state.frame+1)+' / '+state.count;
 },error=>notify(String(error),true));
-function startRecording(){
+export function startRecording(){
+  // Welcome initializes a blank scene before a selected template is available.
+  // Do not fetch its movie or start tracking while the editor is hidden.
+  const app=element('app');
+  if(app.hidden||app.inert)return;
+  if(pendingMedia&&readyRevision===previewRevision&&readyRevision){useMediaForSide();return;}
   if((studioSource==='clip'||studioSource==='camera')&&readyRevision===previewRevision&&readyRevision){
     void previewInput?.attach().catch(error=>notify(String(error),true));return;
   }
@@ -292,7 +318,7 @@ if(device)device.onPlaneTap=(x,y)=>{
 function setSimulationCamera(side:CameraSide){
   viewport?.setCameraSide(side);device?.setCameraSide(side);
   sideButton.setAttribute('aria-pressed',String(side==='back'));
-  sideButton.hidden=studioSource==='camera'||!project||!sourceCameraRestrictions(project).size;
+  sideButton.hidden=studioSource==='camera'||!project;
   plane=project&&side==='back'&&(studioSource==='recording'||studioSource==='clip')?recordedPlane(project):undefined;
   const trackers=project&&side==='back'&&(studioSource==='recording'||studioSource==='clip')?
     project.nodes.filter(n=>n.model==='moving_target_tracker_model'&&sourceCameraRestrictions(project!).get(n.id)?.visibleInPreview&&
@@ -304,20 +330,31 @@ function setSimulationCamera(side:CameraSide){
   applyRecordedPlane();
 }
 targetButton.onclick=()=>{simulateTarget=!simulateTarget;setSimulationCamera(simulatedSide);};
+function useMediaForSide(){
+  const choice=sourceChoices.get(selectedMedia[simulatedSide])??sourceChoices.get('recording')!;
+  choice.checked=true;
+  choice.parentElement?.scrollIntoView({block:'nearest'});
+  void selectSimulation();
+}
 sideButton.onclick=()=>{
   if(studioSource==='camera')return;
   simulatedSide=simulatedSide==='front'?'back':'front';
-  setSimulationCamera(simulatedSide);
+  if(studioSource==='neutral')setSimulationCamera(simulatedSide);
+  else useMediaForSide();
 };
 async function selectSimulation(){
+  pendingMedia=false;
   releaseInput();
   const revision=inputRevision,value=sourcePicker.querySelector<HTMLInputElement>('input:checked')!.value;
+  planeFit=undefined;
   recording.suspend();viewport?.resetMotion();device?.resetMotion();
   if(value==='recording'){studioSource='recording';setSimulationCamera(simulatedSide);startRecording();return;}
   const live=isCamera(value),label=sourceChoices.get(value)!.parentElement!.textContent!;
   studioSource=live?'camera':'clip';
   const custom=customClips.get(value);
-  frameTimes=live||custom?[]:clipTimes[label as keyof typeof clipTimes];
+  const photo=simulationImages.has(value)||isPhoto(custom);
+  const freeTime=!!custom&&!photo;
+  frameTimes=photo?imageTimeline:live||custom?[]:clipTimes[label as keyof typeof clipTimes];
   function report(ready:boolean,playing:boolean,seconds:number,duration:number){
     if(inputRevision!==revision)return;
     clipDuration=duration;
@@ -328,10 +365,16 @@ async function selectSimulation(){
     simulatorFrame.setPlayback(playing,playback.textContent);
     railPlay.dataset.playback=playing?'pause':'play';railPlay.setAttribute('aria-label',playback.textContent);railPlay.title=playback.textContent;
     for(const id of ['rail-step','rail-stop','rail-restart'])element<HTMLButtonElement>(id).disabled=!ready||live;
-    timeline.disabled=!ready||live;timeline.max=String(custom?Math.round(duration*1000):Math.max(0,frameTimes.length-1));timeline.value=String(custom?Math.round(seconds*1000):pendingFrame??presentedFrame);
-    if(custom)element<HTMLButtonElement>('rail-step').disabled=true;
+    timeline.disabled=!ready||live;timeline.max=String(freeTime?Math.round(duration*1000):Math.max(0,frameTimes.length-1));timeline.value=String(freeTime?Math.round(seconds*1000):pendingFrame??presentedFrame);
+    if(freeTime)element<HTMLButtonElement>('rail-step').disabled=true;
     timeline.dataset.seconds=String(seconds);
-    element('face-motion-status').textContent=ready?(live||custom?label:label+' · '+(presentedFrame+1)+' / '+frameTimes.length):('Opening '+label+'…');
+    element('face-motion-status').textContent=ready?(live||freeTime?label:label+' · '+(presentedFrame+1)+' / '+frameTimes.length):('Opening '+label+'…');
+  }
+  function failed(error:unknown){
+    if(inputRevision!==revision)return;
+    notify(String(error),true);
+    if(selectedMedia[simulatedSide]===value)selectedMedia[simulatedSide]='recording';
+    useMediaForSide();
   }
   report(false,false,0,0);
   try{
@@ -343,22 +386,28 @@ async function selectSimulation(){
     physicalSide=facing==='environment'?'back':'front';
     setSimulationCamera(live?physicalSide:simulatedSide);
     if(live)void refreshCameras();
-    previewInput=new VideoPreview(source,()=>({face:!!(viewport?.trackingAvailable||device?.trackingAvailable),eyes:true}),({mesh,image,seconds})=>{
+    const Preview=photo?ImagePreview:VideoPreview;
+    previewInput=new Preview(source,()=>({face:!!(viewport?.trackingAvailable||device?.trackingAvailable),eyes:true}),({mesh,image,seconds})=>{
       if(inputRevision!==revision)return;
       const focal=(image.width+image.height)/2,camera=mesh?.camera??{fx:focal,fy:focal,cx:image.width/2,cy:image.height/2};
       viewport?.applySimulatorFrame(mesh,image,camera,false,seconds);
       device?.applySimulatorFrame(mesh,image,camera,true,seconds);
       if(planePending)applyRecordedPlane();
-      updatePersonMatte(image,seconds);
+      updatePersonMatte(image,photo?0:seconds);
       reportFrameTracking(!!mesh);
-    },report,status=>{if(inputRevision===revision)element('face-motion-status').textContent=label+' · '+status.stage;},error=>{
-      if(inputRevision===revision){notify(String(error),true);sourceChoices.get('recording')!.checked=true;void selectSimulation();}
-    });
+    },report,status=>{if(inputRevision===revision)element('face-motion-status').textContent=label+' · '+status.stage;},failed);
     await previewInput.attach();
-  }catch(error){if(inputRevision===revision){notify(String(error),true);sourceChoices.get('recording')!.checked=true;await selectSimulation();}}
+  }catch(error){failed(error);}
 }
 sourcePicker.onchange=event=>{
-  if(event.target instanceof HTMLInputElement&&event.target.type==='radio')void selectSimulation();
+  if(event.target instanceof HTMLInputElement&&event.target.type==='radio'){
+    const value=event.target.value;
+    if(!isCamera(value)){
+      simulatedSide=simulationImages.get(value)?.side??(customClips.has(value)?simulatedSide:'front');
+      selectedMedia[simulatedSide]=value;
+    }
+    void selectSimulation();
+  }
 };
 let pickerDocument=-1,pickerDefault=-1,pickerIndex=0;
 let pickerUrls:string[]=[];
@@ -468,7 +517,14 @@ element('rail-restart').onclick=()=>{
   viewport?.restartPatches();device?.restartPatches();
   if(previewInput){previewInput.seek(0);togglePlayback();}else void recording.restart().catch(error=>notify(String(error),true));
 };
-cameraMenu.addEventListener('toggle',()=>{if(cameraMenu.open)void refreshCameras();});
+cameraMenu.addEventListener('toggle',()=>{
+  if(!cameraMenu.open)return;
+  void refreshCameras();
+  for(const image of sourcePicker.querySelectorAll<HTMLImageElement>('img[data-src]')){
+    image.src=image.dataset.src!;delete image.dataset.src;
+  }
+  sourcePicker.querySelector<HTMLInputElement>(':checked')?.parentElement?.scrollIntoView({block:'nearest'});
+});
 element('rail-video').onclick=()=>{cameraMenu.open=!cameraMenu.open;};
 let layersQuery='';
 const libraryControls=installLibraryControls(document.querySelector<HTMLElement>('.library')!,()=>{if(project)renderTree();});
@@ -569,6 +625,7 @@ if(viewport){viewport.onStatus=previewStatus;viewport.onSelect=selectNode;viewpo
   element('face-camera').setAttribute('aria-pressed',String(s.cameraView));element('face-camera').textContent=s.cameraView?'Orbit view':'Camera view';
 };}
 element('face-neutral').onclick=()=>{
+  pendingMedia=false;
   releaseInput();for(const input of sourceChoices.values())input.checked=false;
   studioSource='neutral';setSimulationCamera(simulatedSide);
   recording.suspend();recordedMotion=false;if(lastPreviewStatus)previewStatus(lastPreviewStatus);
@@ -614,6 +671,10 @@ function markClean(snapshot=project){cleanProject=snapshot;updateDirty();}
 function beginDocument(next:Project,stem=next.name,blank=false){
   guide.clear();
   simulatedSide=initialRecordedSide(next);
+  if(studioSource==='recording'||studioSource==='clip'){
+    pendingMedia=sourcePicker.querySelector<HTMLInputElement>('input:checked')?.value!==selectedMedia[simulatedSide];
+    if(pendingMedia)releaseInput();
+  }
   planeFit=undefined;
   simulateTarget=true;
   planeTap=undefined;
