@@ -20,6 +20,16 @@ This is a playback conversion. The original Meta text compiler has yet to be ver
 
 The editable simulator follows the Mouth Open signal through scalar math, Pack and vector math to 3D Scale in Face Decoration, Head Decoration and Neck Decoration. The mouth signal uses an estimated lip gap relative to mouth width. Imported meshes inherit the scene layer of their block instance. Run `node --test tests/tracked-scale.test.mjs` after setup to check all three templates. Compiling these templates still requires additional graph and block support.
 
+## Previewing back-camera effects
+
+Open a template with camera-specific objects, play a recording and choose **Simulator options → Back Camera**. The same video now shows the scene's back-camera layers. Switch back to check the front-camera layers. With a live camera, Studio follows the actual device facing when reported.
+
+In World Object and Object Reveal, automatic drop places a simulated surface at the saved focal depth, initially three quarters down the frame. In 2D Stickers and 3D Stickers, tap the preview to place the object and choose a sticker from the picker. Turn on **Simulate Touch** to reposition it. Preview placement is temporary and leaves the saved project unchanged.
+
+The 3D Animated Poster rotation follows the recording clock. Studio reads the numeric transform ports even when the project also has nested material groups. When a rotation transition omits its start and the receiving rotation explicitly stores zero, Studio uses that neutral pose.
+
+These previews do not perform physical surface or image-target detection. Some shader graphs, gestures, block animations and compiled exports remain unsupported. In particular a highlight, manipulation ring or cover can appear as a solid plane. Run `node --test tests/simulator-animation.test.mjs` for the template and graph checks.
+
 ## Start locally
 
 Install Node.js 22.12+ (tested on Node 24) and Python 3.10+. From the root of your clone:

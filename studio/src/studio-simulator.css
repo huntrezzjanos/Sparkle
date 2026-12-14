@@ -76,6 +76,23 @@
   font: 12px 'Segoe UI', sans-serif;
 }
 #device-simulator .simulator-safe-menu { padding: 0; margin: 0; border: 0; }
+#device-simulator #device-side { display: block; width: 100%; padding: 5px 8px; text-align: left; color: inherit; }
+#device-simulator #device-side[hidden] { display: none; }
+#device-side::before { content: '✓'; visibility: hidden; margin-right: 6px; }
+#device-side[aria-pressed=true]::before { visibility: visible; }
+#device-simulator #plane-hint {
+  position: absolute;
+  inset: auto 0 22%;
+  margin: auto;
+  width: max-content;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 3px;
+  pointer-events: none;
+  font: 12px 'Segoe UI', sans-serif;
+  color: white;
+  background: rgb(24 24 28 / 80%);
+}
 #device-simulator .simulator-safe-menu > summary {
   padding: 4px 6px;
   cursor: pointer;

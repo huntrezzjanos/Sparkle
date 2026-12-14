@@ -75,7 +75,7 @@ import {bindSparkPointAttenuation} from './spark-point-attenuation';
 import {renderCadence} from './render-cadence';
 import {sourceBlendOptions} from './material-blend';
 import {earlierLayerFaces,leadsImportedModels} from './face-depth-order';
-import {SourceCameraVisibility,sourceCameraRestrictions,type CameraSide} from './source-camera-visibility';
+import {SourceCameraVisibility,sourceCameraRestrictions,pointAtDepth,type CameraSide} from './source-camera-visibility';
 import type {CompatibilityCore,PreviewMaterial,Project} from './core';
 
 export interface RenderStatus {loading:boolean;meshes:number;triangles:number;requested:number;errors:string[];consoleLevels?:Map<string,'info'|'warning'>;dynamicFaces:number;neutralFaces:number;extractionFaces:number;environmentMaterials:number;recoveredMaterials:number;sourceLights:number;particleEmitters:number}
@@ -153,6 +153,13 @@ export class Viewport {
   private nodeGroups=new Map<string,THREE.Object3D>();
   private sourceCamera=new SourceCameraVisibility();
   setCameraSide(side:CameraSide){this.sourceCamera.setSide(side);this.motionLoadDrawRequested=true;}
+  recordedPoint(x:number,y:number,depth:number){
+    if(this.cameraView&&this.simulatorBackdrop&&this.cameraClipping)return pointAtDepth(this.camera,x,y,depth);
+  }
+  placeRecordedPlane(id?:string,point?:THREE.Vector3){
+    this.sourceCamera.place(id?this.nodeGroups.get(id):undefined,point);
+    this.motionLoadDrawRequested=true;
+  }
   private releaseLegacyAlpha?:()=>void;
   private legacyMaterialImages?:ReturnType<typeof legacyCompiledMaterialImages>;
   private surfacePatches?:ReturnType<typeof surfacePatchPlayback>;
@@ -261,6 +268,7 @@ export class Viewport {
   private gestureTransforms?:ModernGestureTransforms;
   private gestureClockStart=0;
   onScreenTap:()=>void=()=>{};
+  onPlaneTap?:(x:number,y:number)=>boolean;
   onScreenPinch:(ratio:number,angle:number)=>void=()=>{};
   onScreenPan:(x:number,y:number)=>void=()=>{};
   panCanvas(x:number,y:number){this.screenCanvas?.setPan(x,y);}
@@ -350,8 +358,9 @@ export class Viewport {
       releaseContact(e);
       const start=pointerStart;pointerStart=undefined;
       if(!start||start.id!==e.pointerId||this.authoring?.busy||Math.hypot(e.clientX-start.x,e.clientY-start.y)>4)return;
-      if(this.presentation&&this.cameraView&&this.simulateTouch&&this.toggleCanvasTap()){this.onScreenTap();return;}
       const rect=this.renderer.domElement.getBoundingClientRect();const pointer=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);
+      if(this.presentation&&this.cameraView&&this.onPlaneTap?.(pointer.x,pointer.y))return;
+      if(this.presentation&&this.cameraView&&this.simulateTouch&&this.toggleCanvasTap()){this.onScreenTap();return;}
       const ray=new THREE.Raycaster();ray.setFromCamera(pointer,this.editorCamera());
       const hit=ray.intersectObject(this.objects,true).find(h=>h.object instanceof THREE.Mesh && this.visible(h.object));
       if(hit){let object:THREE.Object3D|null=hit.object;while(object&&!object.userData.sourceId)object=object.parent;if(object)this.onSelect(object.userData.sourceId);}

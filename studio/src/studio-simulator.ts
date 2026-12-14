@@ -13,12 +13,13 @@ const zones: readonly [Zone, string, Guide][] = [
 export const deviceSimulatorMarkup = '<aside id="device-simulator" aria-label="Device simulator">' +
   '<span id="device-resize" role="separator" aria-label="Resize simulator" aria-orientation="vertical" tabindex="0"></span>' +
   '<div class="device-title"><span>User (Sharing)</span><button type="button" id="device-expand" title="Expand or restore simulator" aria-label="Expand or restore simulator">⤢</button></div>' +
-  '<div class="device-screen"><div id="device-view"></div><div class="simulator-guides" aria-hidden="true"></div><div id="device-picker" role="group" aria-label="Sticker choices" hidden></div></div>' +
+  '<div class="device-screen"><div id="device-view"></div><div class="simulator-guides" aria-hidden="true"></div><span id="plane-hint" role="status" hidden>Tap to place</span><div id="device-picker" role="group" aria-label="Sticker choices" hidden></div></div>' +
   '<div class="device-bar"><button type="button" data-command="rail-video" data-simulator-icon="video" title="Show video library" aria-label="Show video library"></button>' +
   '<button type="button" id="device-play" data-simulator-icon="play" aria-label="Play" disabled>Loading recording…</button>' +
   '<button type="button" id="device-rotate" data-simulator-icon="rotateLeft" title="Switch to Horizontal" aria-label="Switch to Horizontal"></button>' +
   '<details id="device-options"><summary data-simulator-icon="menu" aria-label="Simulator options" title="Simulator options"></summary>' +
   '<div class="device-options-pop"><small id="device-source"></small><button type="button" id="device-touch" aria-pressed="false">Simulate Touch</button>' +
+  '<button type="button" id="device-side" aria-pressed="false" title="Simulate the back camera on recorded footage" hidden>Back Camera</button>' +
   '<details class="simulator-safe-menu"><summary>Safe Zones</summary><fieldset aria-label="Safe Zones">' +
   zones.map(([id, name])=>'<label><input type="checkbox" value="'+id+'"> '+name+'</label>').join('') +
   '<div class="guide-actions"><button type="button" data-zone-action="all">Select All</button><button type="button" data-zone-action="none">Deselect All</button></div>' +

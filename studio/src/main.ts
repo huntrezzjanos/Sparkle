@@ -35,6 +35,7 @@ import {materialSlots,renderMaterialSlots,renderMaterialSettings} from './materi
 import {importMaterialImage} from './material-image-source';
 import './material-inspector.css';
 import {SceneTree} from './scene-tree';
+import {recordedPlane,sourceCameraRestrictions,type CameraSide} from './source-camera-visibility';
 import {renderSceneLight} from './light-inspector';
 import {renderSceneLayer,createAndAssignSceneLayer,editLayerProperties,layerNodes} from './scene-layer';
 import {isVariadicMathTemplate,modernPatchPorts,modernPatchValues,renderPatchGraph,setPatchScalarPreview} from './patch-graph-view';
@@ -228,6 +229,7 @@ function updatePersonMatte(image:HTMLCanvasElement,time:number){
 const recording=new StudioRecording((pose,image,camera,_index,mediaTimeSeconds)=>{
   viewport?.applySimulatorFrame(pose,image,camera,false,mediaTimeSeconds);
   device?.applySimulatorFrame(pose,image,camera,true,mediaTimeSeconds);
+  if(planePending)applyRecordedPlane();
   updatePersonMatte(image,mediaTimeSeconds);
   reportFrameTracking(!!pose);
 },state=>{
@@ -255,14 +257,45 @@ function releaseInput(){
   ++inputRevision;previewInput?.dispose();previewInput=undefined;pendingFrame=undefined;
   presentedFrame=0;frameTimes=[];clipDuration=0;
 }
-function setSimulationCamera(side:'front'|'back'){
-  viewport?.setCameraSide(side);device?.setCameraSide(side);
+let simulatedSide:CameraSide='front';
+let physicalSide:CameraSide='front';
+const sideButton=element<HTMLButtonElement>('device-side');
+let plane:ReturnType<typeof recordedPlane>,planePending=false;
+let planeTap:{id:string;x:number;y:number}|undefined;
+function applyRecordedPlane(){
+  // Automatic drop starts halfway into the lower half of the simulator.
+  // A tap can set the exact position instead. Both views share one pose.
+  const tap=plane&&planeTap?.id===plane.id?planeTap:undefined;
+  const point=plane&&(tap||plane.automatic)?device?.recordedPoint(tap?.x??0,tap?.y??-.5,plane.depth):undefined;
+  planePending=!!plane&&!!(tap||plane.automatic)&&!point;
+  viewport?.placeRecordedPlane(plane?.id,point);
+  device?.placeRecordedPlane(plane?.id,point);
+  element('plane-hint').hidden=!plane||!!point||planePending;
 }
+if(device)device.onPlaneTap=(x,y)=>{
+  if(!plane||(element('plane-hint').hidden&&!device?.simulateTouch))return false;
+  if(!device?.recordedPoint(x,y,plane.depth))return false;
+  planeTap={id:plane.id,x,y};
+  applyRecordedPlane();
+  return true;
+};
+function setSimulationCamera(side:CameraSide){
+  viewport?.setCameraSide(side);device?.setCameraSide(side);
+  sideButton.setAttribute('aria-pressed',String(side==='back'));
+  sideButton.hidden=studioSource==='camera'||!project||!sourceCameraRestrictions(project).size;
+  plane=project&&side==='back'&&(studioSource==='recording'||studioSource==='clip')?recordedPlane(project):undefined;
+  applyRecordedPlane();
+}
+sideButton.onclick=()=>{
+  if(studioSource==='camera')return;
+  simulatedSide=simulatedSide==='front'?'back':'front';
+  setSimulationCamera(simulatedSide);
+};
 async function selectSimulation(){
   releaseInput();
   const revision=inputRevision,value=sourcePicker.querySelector<HTMLInputElement>('input:checked')!.value;
   recording.suspend();viewport?.resetMotion();device?.resetMotion();
-  if(value==='recording'){setSimulationCamera('front');studioSource='recording';startRecording();return;}
+  if(value==='recording'){studioSource='recording';setSimulationCamera(simulatedSide);startRecording();return;}
   const live=isCamera(value),label=sourceChoices.get(value)!.parentElement!.textContent!;
   studioSource=live?'camera':'clip';
   const custom=customClips.get(value);
@@ -286,16 +319,18 @@ async function selectSimulation(){
   try{
     const source=live?await navigator.mediaDevices.getUserMedia({video:value==='camera'?{facingMode:'user'}:{deviceId:{exact:value.slice(cameraPrefix.length)}},audio:false}):custom??value;
     if(inputRevision!==revision){if(source instanceof MediaStream)source.getTracks().forEach(track=>track.stop());return;}
-    // Actor recordings and imported videos use the Studio simulator's default
-    // front camera. A live track can identify a rear-facing physical camera.
+    // A recording can test either camera mask without opening a real camera.
+    // Live video continues to follow the selected device's actual facing.
     const facing=source instanceof MediaStream?source.getVideoTracks()[0]?.getSettings().facingMode:undefined;
-    setSimulationCamera(facing==='environment'?'back':'front');
+    physicalSide=facing==='environment'?'back':'front';
+    setSimulationCamera(live?physicalSide:simulatedSide);
     if(live)void refreshCameras();
     previewInput=new VideoPreview(source,()=>({face:!!(viewport?.trackingAvailable||device?.trackingAvailable),eyes:true}),({mesh,image,seconds})=>{
       if(inputRevision!==revision)return;
       const focal=(image.width+image.height)/2,camera=mesh?.camera??{fx:focal,fy:focal,cx:image.width/2,cy:image.height/2};
       viewport?.applySimulatorFrame(mesh,image,camera,false,seconds);
       device?.applySimulatorFrame(mesh,image,camera,true,seconds);
+      if(planePending)applyRecordedPlane();
       updatePersonMatte(image,seconds);
       reportFrameTracking(!!mesh);
     },report,status=>{if(inputRevision===revision)element('face-motion-status').textContent=label+' · '+status.stage;},error=>{
@@ -329,6 +364,7 @@ function renderNativeUi(current:Project,host:HTMLElement){
 }
 async function updateViews(current:Project){
   const revision=++previewRevision;
+  setSimulationCamera(studioSource==='camera'?physicalSide:simulatedSide);
   previewInput?.suspend();
   recording.suspend();
   const deviceView=element('device-view');
@@ -367,6 +403,7 @@ async function updateViews(current:Project){
     const [hasDeviceScene]=await Promise.all([renderDevice(),viewport?.update(current,selected,'studio:'+documentNumber)]);
     if(revision!==previewRevision)return;
     readyRevision=revision;
+    if(plane)applyRecordedPlane();
     const choices=stickerPicker(current,core);
     if(choices){
       if(pickerDocument!==documentNumber||pickerDefault!==choices.selectedIndex){
@@ -513,7 +550,13 @@ function previewStatus(status:RenderStatus){
 if(viewport){viewport.onStatus=previewStatus;viewport.onSelect=selectNode;viewport.onMotion=s=>{
   element('face-camera').setAttribute('aria-pressed',String(s.cameraView));element('face-camera').textContent=s.cameraView?'Orbit view':'Camera view';
 };}
-element('face-neutral').onclick=()=>{releaseInput();for(const input of sourceChoices.values())input.checked=false;studioSource='neutral';recording.suspend();recordedMotion=false;if(lastPreviewStatus)previewStatus(lastPreviewStatus);viewport?.resetMotion();device?.resetMotion();viewport?.frameFaces();device?.frameFaces();element('face-motion-status').textContent='Neutral pose';};
+element('face-neutral').onclick=()=>{
+  releaseInput();for(const input of sourceChoices.values())input.checked=false;
+  studioSource='neutral';setSimulationCamera(simulatedSide);
+  recording.suspend();recordedMotion=false;if(lastPreviewStatus)previewStatus(lastPreviewStatus);
+  viewport?.resetMotion();device?.resetMotion();viewport?.frameFaces();device?.frameFaces();
+  element('face-motion-status').textContent='Neutral pose';
+};
 element('face-camera').onclick=()=>viewport?.toggleCameraView();
 timeline.oninput=()=>{if(!previewInput)recording.seek(timeline.valueAsNumber);else if(frameTimes.length)seekClipFrame(timeline.valueAsNumber);else previewInput.seek(timeline.valueAsNumber/1000);};
 element('frame-all').onclick=()=>viewport?.frame();element('frame-selected').onclick=()=>viewport?.frame(true);
@@ -552,6 +595,8 @@ function updateDirty(){setDirty(project!==cleanProject||scriptSourceDrafts.size>
 function markClean(snapshot=project){cleanProject=snapshot;updateDirty();}
 function beginDocument(next:Project,stem=next.name,blank=false){
   guide.clear();
+  simulatedSide='front';
+  planeTap=undefined;
   personMatte?.dispose();personMatte=undefined;delete element('device-view').dataset.personMatteTime;
   scriptSourceDrafts.clear();
   experienceTip.hidden=!blank;

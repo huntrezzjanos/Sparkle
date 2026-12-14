@@ -93,21 +93,39 @@ function compiledSinks(raw:unknown):Sink[]{
 function authoredSinks(program:Fields):Sink[]{
   if(!Array.isArray(program.patches)||!Array.isArray(program.connections)||!Array.isArray(program.graphs)||program.graphs.length!==1)return [];
   if(!allowed(program,['graphs','patches','connections','comments','ports'])||
-     (program.ports!==undefined&&(!Array.isArray(program.ports)||program.ports.length)))return [];
+     (program.ports!==undefined&&!Array.isArray(program.ports)))return [];
   const group=program.graphs[0];
   if(!object(group)||group.modelName!=='patch_graph'||!allowed(group,['modelName','identifier','name','subpatches'])||
      !Array.isArray(group.subpatches)||!group.subpatches.every(text))return [];
   const members=new Set<string>(group.subpatches),patches=new Map<string,Fields>();
   if(members.size!==group.subpatches.length)return [];
   for(const patch of program.patches){
-    if(!object(patch)||!text(patch.identifier)||patches.has(patch.identifier)||!members.has(patch.identifier))return [];
+    if(!object(patch)||!text(patch.identifier)||patches.has(patch.identifier))return [];
     patches.set(patch.identifier,patch);
   }
-  if(members.size!==patches.size)return [];
+  // A stock graph can contain a separate material subgraph next to a
+  // self-contained animation. Require one owner per patch and never follow
+  // a group port as if it were an ordinary root-level animation wire.
+  const owned=new Set(members);
+  for(const id of owned){
+    const patch=patches.get(id);
+    if(!patch)return [];
+    if(patch.modelName!=='patch_group_model')continue;
+    if(!Array.isArray(patch.subpatches))return [];
+    for(const child of patch.subpatches){
+      if(!text(child)||owned.has(child))return [];
+      owned.add(child);
+    }
+  }
+  if(owned.size!==patches.size)return [];
+  if(Array.isArray(program.ports)&&program.ports.some(p=>!object(p)||!text(p.forwardingPatch)||
+    !owned.has(p.forwardingPatch)||members.has(p.forwardingPatch)))return [];
   const inputs=new Map<Fields,Map<string,Fields[]>>();
   for(const edge of program.connections){
     if(!object(edge)||edge.modelName!=='patch_connection_model'||!text(edge.fromPatch)||!text(edge.toPatch)||!text(edge.fromPort)||!text(edge.toPort))return [];
     const sink=patches.get(edge.toPatch);if(!sink||!patches.has(edge.fromPatch))return [];
+    if(members.has(edge.fromPatch)!==members.has(edge.toPatch))return [];
+    if(!members.has(edge.toPatch))continue;
     const ports=inputs.get(sink)??new Map<string,Fields[]>(),wires=ports.get(edge.toPort)??[];
     wires.push(edge);ports.set(edge.toPort,wires);inputs.set(sink,ports);
   }
@@ -128,23 +146,31 @@ function authoredSinks(program:Fields):Sink[]{
   }
   function trace(sink:Fields,field:Field):Signal|undefined{
     const common=['modelName','identifier','name','position','values'];
-    if(sink.variantInfo!=='local_transform'||!allowed(sink,[...common,'object','objectProperty','variantInfo']))return;
+    const numeric=sink.variantInfo===10;
+    if(!allowed(sink,[...common,'object','objectProperty','variantInfo']))return;
     const transition=upstream(sink);
-    if(!transition||transition.modelName!=='template_patch_model'||transition.templateId!=='builtin.group.transition'||transition.variantInfo!=='vec3')return;
+    if(!transition||transition.modelName!=='template_patch_model'||transition.templateId!=='builtin.group.transition'||
+      transition.variantInfo!==(numeric?5:'vec3'))return;
     const loop=upstream(transition);
     if(!loop||loop.modelName!=='template_patch_model'||loop.templateId!=='builtin.group.loopAnimation'||inputs.has(loop)||
        !allowed(loop,[...common,'templateId'])||!allowed(transition,[...common,'templateId','variantInfo']))return;
     const t=values(transition,{'102':'vec3','103':'vec3'}),l=values(loop,{'102':'double','103':'bool'});
     if(!t||!l)return;
-    const start=vector(t.get('102')),end=vector(t.get('103')),duration=l.get('102'),mirrored=l.get('103')??false;
+    // v171's poster omits the zero start of its Vec3 Transition. Only
+    // accept this omission with the matching zero Rotation input default.
+    const rest=vector(values(sink,{'101':'vec3'})?.get('101'));
+    const initial=numeric&&field==='rotation'&&rest?.every(n=>n===0)?rest:undefined;
+    const start=t.has('102')?vector(t.get('102')):initial,end=vector(t.get('103')),duration=l.get('102'),mirrored=l.get('103')??false;
     if(!start||!end||!finite(duration)||Math.fround(duration)<=0||typeof mirrored!=='boolean')return;
     return {durationSeconds:Math.fround(duration),mirrored,start,end,multiplier:field==='rotation'?radians:1};
   }
   const found:Sink[]=[],blocked=new Set<string>(),seen=new Set<string>();
   for(const sink of patches.values()){
     if(sink.modelName!=='consumer_patch_model'||!text(sink.object)||!inputs.has(sink))continue;
-    if(sink.variantInfo!=='local_transform')continue;
-    const field=sink.objectProperty;
+    if(sink.variantInfo!=='local_transform'&&sink.variantInfo!==10)continue;
+    const field=sink.variantInfo===10?
+      (sink.objectProperty===1?'position':sink.objectProperty===2?'scale':sink.objectProperty===3?'rotation':undefined)
+      :sink.objectProperty;
     if(field!=='position'&&field!=='rotation'&&field!=='scale'){blocked.add(sink.object);continue;}
     const key=sink.object+'|'+field;
     if(seen.has(key)){blocked.add(sink.object);continue;}
