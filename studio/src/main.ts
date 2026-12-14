@@ -636,7 +636,12 @@ function previewStatus(status:RenderStatus){
   element('attach-project-folder').hidden=!missing||!('webkitdirectory' in element<HTMLInputElement>('project-folder'));
   const pristineBlank = project.source_sha256 === blankSource && !project.edits.length && !missing && !status.errors.length;
   text.hidden = pristineBlank;
-  empty.hidden=pristineBlank||status.loading||status.meshes>0||status.particleEmitters>0;
+  // A camera, tracker or empty hierarchy can already be simulated. The
+  // empty-state scrim must not tint the recording while an artist builds it.
+  const cameraOnly=!status.requested&&!missing&&!status.errors.length&&!project.preview.compiled_document&&
+    !project.diagnostics.some(d=>d.code==='scene_translation_error')&&!!mainSourceScene(project)&&
+    project.preview.nodes.some(n=>n.model==='camera');
+  empty.hidden=pristineBlank||status.loading||status.meshes>0||status.particleEmitters>0||cameraOnly;
   if(!empty.hidden){
     const firstError=project.diagnostics.find(d=>d.code==='scene_translation_error')?.message;
     empty.querySelector('p')!.textContent=missing?'Choose the project folder to load its scene and assets.':firstError??

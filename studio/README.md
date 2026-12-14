@@ -36,6 +36,8 @@ The six added recordings include positions computed offline using the v181 HandT
 
 The tracks are derived from the six clips in `src/simulation-motion.ts`. Each track carries the same attribution and license as its corresponding clip, including the share-alike terms for Jumping jacks and Hand alphabet. Open **Motion video credits** for author, source and license links.
 
+To check this workflow from the repository root, start `python run_sparkle.py`. With Pillow, Playwright and its Chromium browser installed, run `python studio/tests/hand-preview.py` in a second terminal. This headless check compares the unmodified clip and the attached object at two frames. It catches a dimmed or obscured camera preview and checks that both frames match after saving and reopening the project.
+
 ## Previewing back-camera effects
 
 Open **World Object**, **Object Reveal**, **2D Stickers**, **3D Stickers** or **3D Animated Poster**. Studio starts on an indoor scene for projects whose visual content is attached to a single supported rear tracker. Use **Simulator options → Back Camera** to switch sides. Each side remembers the last source you selected in this session. Live video follows the actual device facing when reported.
