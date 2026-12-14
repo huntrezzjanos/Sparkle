@@ -17,6 +17,7 @@ import {openCurrentEffect} from './viewer-transfer';
 import {ExportSimulator} from './export-simulator';
 import {mirrorLighting} from './mirror-lighting';
 import {VideoPreview} from './studio-video-preview';
+import {recordingTrackers} from './simulation-tracker';
 import {ImagePreview,imageTimeline,firstWorldImage,isPhoto,simulationImages} from './simulation-images';
 import {installVideoCredits,motionMovie,motionVideos,preferredMotion,type MotionKind} from './simulation-motion';
 import {StudioRecording} from './studio-recording';
@@ -522,7 +523,7 @@ async function updateViews(current:Project){
     if(revision===previewRevision){deviceView.dataset.loading='false';element('device-source').textContent='Preview unavailable';notify(String(error),true);}
   }
 }
-window.addEventListener('pagehide',()=>{releaseInput();disposeNativeUi?.();recording.dispose();},{once:true});
+window.addEventListener('pagehide',()=>{releaseInput();recordingTrackers.dispose();disposeNativeUi?.();recording.dispose();},{once:true});
 const togglePlayback=()=>void (previewInput?previewInput.toggle():recording.toggle()).catch(error=>notify(String(error),true));
 playback.onclick=togglePlayback;railPlay.onclick=togglePlayback;
 element('rail-step').onclick=()=>{if(!previewInput)return recording.step();if(frameTimes.length)seekClipFrame(((pendingFrame??presentedFrame)+1)%frameTimes.length);};

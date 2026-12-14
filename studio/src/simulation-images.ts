@@ -1,4 +1,5 @@
-import {createMirrorTracker,type MirrorFrame} from './mirror-tracker';
+import type {MirrorFrame} from './mirror-tracker';
+import {recordingTrackers} from './simulation-tracker';
 import type {VideoPreview,VideoPreviewFrame} from './studio-video-preview';
 import type {CameraSide} from './source-camera-visibility';
 
@@ -25,7 +26,7 @@ export class ImagePreview {
   private canvas=document.createElement('canvas');
   private image=new Image();
   private loading:Promise<void>;
-  private tracker?:ReturnType<typeof createMirrorTracker>;
+  private tracker?:ReturnType<typeof recordingTrackers.acquire>;
   private fit?:Promise<MirrorFrame['mesh']>;
   private mesh:MirrorFrame['mesh']=null;
   private disposed=false;
@@ -55,7 +56,7 @@ export class ImagePreview {
   }
   private async track(){
     const {width,height}=this.canvas;
-    const tracker=this.tracker=createMirrorTracker(this.progress);
+    const tracker=this.tracker=recordingTrackers.acquire(this.progress);
     try{
       await tracker.start();
       if(this.disposed)return null;

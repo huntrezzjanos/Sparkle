@@ -1,4 +1,5 @@
 import {createMirrorTracker, type MirrorFrame, type TrackingProgress} from './mirror-tracker';
+import {recordingTrackers} from './simulation-tracker';
 
 export interface VideoPreviewFrame {
   image: HTMLCanvasElement;
@@ -117,7 +118,7 @@ export class VideoPreview {
       this.pixels.drawImage(this.video, 0, 0, width, height);
       let mesh: MirrorFrame['mesh'] = null;
       if (face) {
-        this.tracker ??= createMirrorTracker(this.progress);
+        this.tracker ??= this.stream ? createMirrorTracker(this.progress) : recordingTrackers.acquire(this.progress);
         this.trackerReady ??= this.tracker.start();
         await this.trackerReady;
         if (!this.attached || version !== this.version) return;
