@@ -149,6 +149,19 @@ export class PatchMaterial {
         declarations.push('uniform '+t+' '+name+';');expr=name;
       }else if(Object.hasOwn(binary,term.op))expr=cast(0)+binary[term.op]+cast(1);
       else switch(term.op){
+        case 'recordedSignal':{
+          const name='recorded'+i;
+          uniforms[name]={value:term.width===1?0:Array(term.width).fill(0)};
+          declarations.push('uniform '+t+' '+name+';');expr=name;break;
+        }
+        case 'planeMask':{
+          // The two rows map a canvas UV to the render-pass plane's local
+          // coordinates. Smooth the edge over a single screen fragment.
+          const d='distance'+i;
+          return 'vec2 '+d+'=abs(vec2(dot('+v(1)+',vec3('+v(0)+',1.0)),dot('+v(2)+',vec3('+v(0)+',1.0))))-0.5;'+
+            'vec2 coverage'+i+'=clamp(0.5-'+d+'/max(fwidth('+d+'),vec2(0.00001)),0.0,1.0);'+
+            'vec4 n'+i+'=vec4(vec3(coverage'+i+'.x*coverage'+i+'.y),1.0);';
+        }
         case 'uv':expr='sourceUV';break;
         case 'clipPosition':expr='sparkClipPosition';break;
         case 'screenSize':expr='screenSize';break;

@@ -6,6 +6,8 @@ import handTracks from './simulation-hand-centers.json';
 // originals served by Skylight's dynamic preview media service.
 const recordings=import.meta.glob<string>('./artwork/simulation/movement/*.webm',{eager:true,query:'?url',import:'default'});
 const covers=import.meta.glob<string>('./artwork/simulation/movement/*.jpg',{eager:true,query:'?url',import:'default'});
+export interface BodyTrack {sha256:string;fps:number;frames:number[][]}
+const tracks=import.meta.glob<BodyTrack>('./simulation-body-*.json',{import:'default'});
 const items=[
   {"key":"robot","label":"Robot dance","kind":"body","author":"Nesnad","license":"by/4.0","title":"Robotdance -Japan-2016 11 5.webm","frames":288},
   {"key":"charleston","label":"Charleston","kind":"body","author":"ARTSEDGE The Kennedy Center","license":"by/3.0","title":"Charleston-dance.webm","frames":288},
@@ -17,12 +19,20 @@ const items=[
 export type MotionKind='body'|'hand';
 interface Sample {
   label:string;kind:MotionKind;cover:string;frames:readonly number[];centers:readonly number[];
+  bodies?:()=>Promise<BodyTrack>;
 }
 export const motionVideos=new Map<string,Sample>();
 for(const item of items){
   const base='./artwork/simulation/movement/'+item.key;
   const source=recordings[base+'.webm'],cover=covers[base+'.jpg'];
+  const load=tracks['./simulation-body-'+item.key+'.json'];
   if(source&&cover)motionVideos.set(source,{label:item.label,kind:item.kind,cover,centers:handTracks[item.key].centers,
+    bodies:item.kind==='body'?async()=>{
+      const data=await load();
+      if(data.sha256!==handTracks[item.key].sha256||data.fps!==24||data.frames.length!==item.frames||
+        data.frames.some(row=>row.length%24))throw Error('The body data does not match this recording.');
+      return data;
+    }:undefined,
     frames:Array.from({length:item.frames},(_,i)=>Math.round(i*1000/24))});
 }
 
@@ -65,7 +75,7 @@ export function installVideoCredits(host:HTMLElement){
   dialog.className='motion-video-credits';dialog.setAttribute('aria-labelledby','motion-video-title');
   const heading=document.createElement('h2');heading.id='motion-video-title';heading.textContent='Motion video credits';
   const description=document.createElement('p');
-  description.textContent='Sparkle adds these dance, exercise and hand recordings to the Spark previews. Each silent clip, cropped thumbnail and derived hand position track retains the license shown.';
+  description.textContent='Sparkle adds these dance, exercise and hand recordings to the Spark previews. Each silent clip, cropped thumbnail and derived hand or body motion track retains the license shown.';
   dialog.append(heading,description);
   for(const item of items){
     const line=document.createElement('p');

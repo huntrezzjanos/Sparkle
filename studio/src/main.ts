@@ -398,6 +398,10 @@ async function selectSimulation(){
   }
   report(false,false,0,0);
   try{
+    const motion=motionVideos.get(value);
+    // Reusing this clip for a new project must also reuse its pose data.
+    const bodies=await motion?.bodies?.().catch(error=>{if(inputRevision===revision)notify(String(error),true);return undefined;});
+    if(inputRevision!==revision)return;
     const source=live?await navigator.mediaDevices.getUserMedia({video:value==='camera'?{facingMode:'user'}:{deviceId:{exact:value.slice(cameraPrefix.length)}},audio:false}):custom??value;
     if(inputRevision!==revision){if(source instanceof MediaStream)source.getTracks().forEach(track=>track.stop());return;}
     // A recording can test either camera mask without opening a real camera.
@@ -412,9 +416,12 @@ async function selectSimulation(){
       const focal=(image.width+image.height)/2,camera=mesh?.camera??{fx:focal,fy:focal,cx:image.width/2,cy:image.height/2};
       viewport?.applySimulatorFrame(mesh,image,camera,false,seconds);
       device?.applySimulatorFrame(mesh,image,camera,true,seconds);
-      const motion=motionVideos.get(value);
       if(motion){
-        const offset=frameAtTime(Math.round(seconds*1000))*4;
+        const frame=frameAtTime(Math.round(seconds*1000)),offset=frame*4;
+        if(bodies){
+          viewport?.placeRecordedBody(bodies,frame);
+          device?.placeRecordedBody(bodies,frame);
+        }
         viewport?.placeRecordedHands(motion.centers,offset,image,camera);
         device?.placeRecordedHands(motion.centers,offset,image,camera);
       }

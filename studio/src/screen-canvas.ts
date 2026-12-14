@@ -16,6 +16,8 @@ import {PersonMatteRenderer} from './person-matte-renderer';
 import type {CompiledImageTextures} from './compiled-image-textures';
 import {compiledNativeUiPreview} from './native-ui-preview';
 import {scriptTextureCycle} from './script-texture-cycle';
+import {BodyCanvas} from './body-canvas';
+import {cameraImageCrop} from './recorded-imagery';
 
 type FileTextureTiling={scaleU:number;scaleV:number;offsetU:number;offsetV:number};
 
@@ -31,6 +33,8 @@ function solidColor(packed:unknown):PatchProgram|undefined{
 /** Source Canvas/Rectangle projection for the observed screen-space layouts.
  * World-space, opposing anchors and unsupported shader outputs are separate. */
 export class ScreenCanvas {
+  readonly body?:BodyCanvas;
+  private movingPlanes:(()=>void)[]=[];
   private passes:{order:number;scene:THREE.Scene}[]=[];
   private camera=new THREE.OrthographicCamera(-1,1,1,-1,0,2);
   private checker?:THREE.DataTexture;
@@ -234,9 +238,9 @@ export class ScreenCanvas {
       }
       this.ready=Promise.all(pending).then(()=>undefined);return;
     }
+    if(core)this.body=BodyCanvas.load(project,core,groups,this.issues);
     const identifiers=new Map(project.nodes.filter(n=>n.identifier).map(n=>[n.identifier!,n]));
     const graph=project.patch_playback;
-    this.issues.push(...(graph?.issues??[]));
     for(const [id,states] of Object.entries(graph?.tap_visibility??{})){
       const source=identifiers.get(id),group=source&&groups.get(source.id);
       if(group){group.visible=states[0];this.visibility.push({group,states});}
@@ -284,6 +288,16 @@ export class ScreenCanvas {
       const asset=r.isMaterialIdentifierEnabled?scoped(r.materialIdentifier,'.material'):undefined;
       if(r.isMaterialIdentifierEnabled&&r.materialIdentifier&&asset?.model!=='defaultMaterial'){fail('Referenced material requires a different shader.');continue;}
       const m=asset?JSON.parse(asset.properties_json):undefined;
+      if(this.body&&asset?.model==='defaultMaterial'&&parent.id===this.body.canvas.id&&
+        !entry.world&&layout.width===layout.canvasWidth&&layout.height===layout.canvasHeight&&
+        !layout.x&&!layout.y&&!r.rotation&&r.scaleX===1&&r.scaleY===1){
+        const patch=this.body.material(asset);
+        if(patch){
+          this.addRectangle(group,layout,patch.material,patch.needsCamera,patch,false,origin);
+          pending.push(patch.ready.catch(error=>{fail(String(error));}));
+          continue;
+        }
+      }
       let program=asset?.identifier?graph?.materials[asset.identifier]:undefined;
       if(!program&&asset?.model==='defaultMaterial'&&core){
         try{program=modernDiffuseProgram(project,core,asset)??legacyScreenProgram(project,asset);}
@@ -406,6 +420,23 @@ export class ScreenCanvas {
          sceneLayer(project,nodes.get(n.id)!.document,r.layerIdentifier)?.hidden)group.visible=false;
       this.addRectangle(group,layout,material,patch?patch.needsCamera:!!cameraTexture,patch,entry.world,origin,tiling);
     }
+    if(this.body){
+      const {width:canvasWidth,height:canvasHeight}=this.body.graph;
+      const parent=groups.get(this.body.canvas.id);
+      if(parent)for(const {obj,patch,width,height} of this.body.overlays()){
+        const layout={width,height,x:0,y:0,canvasWidth,canvasHeight};
+        this.addRectangle(obj,layout,patch.material,patch.needsCamera,patch,false,
+          {group:parent,height:canvasHeight,y:0,pose:obj.matrix});
+        const {orbit,screen}=this.rows[this.rows.length-1],size=new THREE.Vector3(width,height,1);
+        this.movingPlanes.push(()=>{
+          orbit.matrix.copy(obj.matrix).scale(size);orbit.matrixWorldNeedsUpdate=true;
+          screen.matrix.makeScale(2/canvasWidth,2/canvasHeight,1).multiply(orbit.matrix);
+          screen.matrix.elements[14]=-1;screen.matrixWorldNeedsUpdate=true;
+        });
+        pending.push(patch.ready.catch(error=>{this.issues.push(String(error));}));
+      }
+    }
+    this.issues.push(...(graph?.issues??[]).filter(issue=>!this.body?.handlesIssue(issue)));
     this.ready=Promise.all(pending).then(()=>undefined);
   }
   private additiveImage(core:CompatibilityCore,project:Project,owner:THREE.Object3D,groups:Map<string,THREE.Object3D>,
@@ -516,7 +547,15 @@ export class ScreenCanvas {
   }
   cameraImage(image:THREE.Texture|null){
     this.cameraReady=!!image;
-    for(const row of this.rows)row.patch?.setCamera(image);
+    const source=image?.image as HTMLCanvasElement|undefined;
+    for(const row of this.rows){
+      row.patch?.setCamera(image);
+      if(row.patch?.needsCamera&&this.body?.materials.has(row.patch)&&source?.width&&source.height){
+        const {width,height}=this.body.graph;
+        const crop=cameraImageCrop(source.width,source.height,width,height);
+        row.patch.material.uniforms.cameraCrop.value.set(...crop.repeat,...crop.offset);
+      }
+    }
     for(const m of this.byCamera){if(m.map===image)continue;const changed=!!m.map!==!!image;m.map=image;if(changed)m.needsUpdate=true;}
     if(image)for(const [material,state] of this.masks){
       const alpha=state.patch?undefined:(material as THREE.MeshBasicMaterial).alphaMap;
@@ -535,11 +574,13 @@ export class ScreenCanvas {
     }
   }
   setView(device:boolean){
+    for(const update of this.movingPlanes)update();
     for(const updateText of this.dynamicTextUpdates)updateText();
     for(const {orbit,screen,owner,camera,patch,world} of this.rows){
       const mask=this.masks.get(orbit.material as THREE.Material);
       const alphaReady=!mask||(patch?patch.material.uniforms.hasPersonMask.value:!!(orbit.material as THREE.MeshBasicMaterial).alphaMap);
-      const available=(!camera||this.cameraReady)&&(!patch||patch.loaded)&&alphaReady;
+      const available=(!camera||this.cameraReady)&&(!patch||patch.loaded)&&alphaReady&&
+        (!patch||!this.body?.materials.has(patch)||this.body.active);
       orbit.visible=(!device||world)&&available;
       screen.visible=!world&&available;
       let shown=true;for(let g:THREE.Object3D|null=owner;g&&shown;g=g.parent)shown=g.visible;

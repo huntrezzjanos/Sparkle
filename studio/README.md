@@ -28,6 +28,14 @@ Sparkle reads the active scene's saved body and hand capabilities and recognized
 
 These are supplemental clips. The corresponding movies and template assignments from Spark's online preview catalog remain unrecovered. Choosing a recording does not establish that every body or hand patch in an imported effect can run. After restoring assets, run `node --test tests/simulation-sources.test.mjs` to check project selection and the recording timelines.
 
+### Testing an existing body effect
+
+The [Spark AR × Lenslist workshop](https://github.com/bb1100/Spark-AR-x-Lenslist-Body-Tracking) by Balraj Bains, Beth Wickerson and Gijs Wahl is a useful independent example. Download the **Complete Simpler** project from the authors and open its `.arprojpkg` in Sparkle. Select **Two-step** and scrub through frames 82 and 95 to see the side controls, the color change on the wrists and the moving mask. The introductory text uses the project's saved timer.
+
+The four body clips carry 24 fps poses computed offline with the preserved v181 body network. Each row of `src/simulation-body-*.json` holds zero or more people. Each person has twelve pairs of coordinates in units of 1/4096 of the full image, grouped by right arm, left arm, right leg and left leg. Attribution and licenses follow the corresponding videos. The editor reads Body Finder, Body Select and supported 2D limb outputs in legacy patch graphs, follows group and broadcast connections, and applies screen offsets, smoothing, collisions, pulses and selected animation and material operations. Seeking replays intervening samples, without writing tracked positions into the project.
+
+This preview supports a single camera-space canvas and a white plane as a render-pass mask. It approximates mask edges and person association. Fast movements can lose a wrist or switch people. Live body inference, arbitrary render passes, the original final anti-aliasing shader and compiling the full workshop for Player remain open. No workshop project or model weights are included. Set `SPARKLE_BODY_PROJECT` to the local package path before running `node --test tests/body-motion.test.mjs` from the studio directory to include the workshop check.
+
 ### Trying a hand attachment
 
 Start a blank project. Choose **Add → Scene Understanding → Hand Tracker**. Leave the tracker selected and choose **Add → 3D Object → Plane**. The checkerboard shows where a material could go. Change the simulation to **Counting** and step from the beginning. The plane appears with the hand and follows its center. Save the project to keep the hierarchy and authored offsets. Returning to the project selects the default hand clip again in a fresh session.

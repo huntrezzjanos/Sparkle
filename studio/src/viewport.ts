@@ -4,6 +4,7 @@ import {compiledWarpVersion,loadCompiledFaceWarpMask} from './compiled-face-warp
 import {writesWindowDepthBeforeHardware} from './window-depth-pass';
 import {publicAsset} from './public-asset';
 import {ScreenCanvas} from './screen-canvas';
+import type {BodyTrack} from './simulation-motion';
 import {hasScreenContent,sourceLayouts} from './native-layout-tree';
 import {TapInstructionOverlay} from './tap-instruction-overlay';
 import {warheadShellTexture} from './warhead-shell';
@@ -153,6 +154,7 @@ export class Viewport {
   private nodeGroups=new Map<string,THREE.Object3D>();
   private sourceCamera=new SourceCameraVisibility();
   private recordedHands:THREE.Group[]=[];
+  placeRecordedBody(track:BodyTrack,frame:number){this.screenCanvas?.body?.seek(track,frame);}
   placeRecordedHands(centers:readonly number[],offset:number,image:{width:number;height:number},camera:Calibration){
     // Apply the detected box center in camera space, above the original
     // local transform. Both views use the image's uncropped calibration.
@@ -695,6 +697,7 @@ export class Viewport {
     }
   }
   resetMotion(){
+    this.screenCanvas?.body?.reset();
     for(const gate of this.recordedHands){gate.visible=true;gate.position.set(0,0,0);}
     if(this.screenVideo){
       this.screenVideo.video.removeEventListener('resize',this.resizeScreenVideo);
@@ -1585,7 +1588,9 @@ export class Viewport {
         mountedLegacyLayout=true;
       }
     }
-    if(hasScreenContent(project)||mountedLegacyLayout){
+    const bodyCanvas=!compiledDocument&&project.preview.nodes.some(n=>n.model==='composition_model')&&
+      project.nodes.some(n=>n.model==='patch_model'&&n.properties_json.includes('builtin.bodyFinder'));
+    if(hasScreenContent(project)||mountedLegacyLayout||bodyCanvas){
       this.screenCanvas=new ScreenCanvas(project,this.nodeGroups,this.core,this.sourceFileTextures,this.compiledImages??undefined);
       await this.screenCanvas.ready;if(generation!==this.generation)return;
       this.gestureClockStart=performance.now();
@@ -1605,7 +1610,7 @@ export class Viewport {
     }
     this.objects.updateMatrixWorld(true);
     const animation=compiledDocument?NativeTransformAnimation.load(project):
-      await NativeTransformAnimation.loadEditableLegacy(project,status.errors);
+      await NativeTransformAnimation.loadEditableLegacy(project,status.errors,this.screenCanvas?.body?.positions);
     if(generation!==this.generation)return;
     this.transformAnimation=animation??undefined;
     this.animationClock=performance.now();this.stepTransformAnimation(0);
@@ -2014,7 +2019,7 @@ export class Viewport {
           }catch(error){geometry?.dispose();materials.forEach(material=>material.dispose());status.errors.push(text.name+': '+String(error));}
         }
       }
-      const planes=project.preview.nodes.filter(node=>node.model==='plane'&&!node.asset_locator);
+      const planes=project.preview.nodes.filter(node=>node.model==='plane'&&!node.asset_locator&&!this.screenCanvas?.body?.planes.has(node.id));
       if(planes.length){
         const records=new Map(project.nodes.filter(node=>node.model==='plane').map(node=>[node.id,node]));
         const {geometry,triangles}=this.library!.defaultPlane();

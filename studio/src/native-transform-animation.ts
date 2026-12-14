@@ -256,9 +256,9 @@ export class NativeTransformAnimation {
   static load(project:Project){
     const found=routes(project);return found.length?new NativeTransformAnimation(found):null;
   }
-  static async loadEditableLegacy(project:Project,issues:string[]){
+  static async loadEditableLegacy(project:Project,issues:string[],boundPositions?:ReadonlySet<string>){
     const owners=project.nodes.filter(n=>n.model==='document'&&!n.pointer);
-    const transformDocs=new Set(project.nodes.filter(n=>n.model==='patch_model'&&
+    const transformDocs=new Set(project.nodes.filter(n=>n.model==='patch_model'&&!boundPositions?.has(n.id)&&
       n.properties_json.includes('"builtin.group.position"')).map(n=>n.document));
     const components=new Map<string,unknown[]>();
     for(const owner of owners){
