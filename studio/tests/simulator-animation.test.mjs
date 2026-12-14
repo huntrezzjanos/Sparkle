@@ -59,10 +59,25 @@ test('an edited, saved and reopened graph drives the same object from its own va
     assert.equal(frame.value[1],0);
   }
 });
-test('ambiguous and non-linear graphs are not silently interpreted as a linear rotation',()=>{
+test('the poster preserves a selected easing curve across save, reopen, pause and seek',()=>{
+  const curve=6;
+  const edited=modifyGraph(({transition})=>transition.values.push({port:'104',value:{t:'int',v:curve}}));
+  const saved=core.exportNative(edited),reopened=core.import(saved.bytes,'Edited.'+saved.extension);
+  for(const project of [edited,reopened]){
+    const animation=NativeTransformAnimation.load(project);
+    const start=animation.sample(0)[0];
+    const t=start.durationSeconds*250;
+    const a=animation.sample(t)[0];
+    assert.equal(a.curve,curve);
+    assert.notEqual(a.progress,.25);
+    assert.equal(animation.sample(0)[0].progress,0);
+    assert.deepEqual(animation.sample(t)[0],a);
+  }
+});
+test('ambiguous drivers and unknown curves do not acquire a linear rotation',()=>{
   for(const alter of [
     ({graph,sink})=>graph.connections.push({...graph.connections.find(w=>w.toPatch===sink.identifier),identifier:'patch_connection_model:second'}),
-    ({transition})=>transition.values.push({port:'104',value:{t:'int',v:6}}),
+    ({transition})=>transition.values.push({port:'104',value:{t:'int',v:1000}}),
     ({driver})=>driver.values.find(n=>n.port==='102').value.v=0,
     ({sink})=>sink.values[0].value.v=[0,25,0]
   ])assert.equal(NativeTransformAnimation.load(modifyGraph(alter)),null);

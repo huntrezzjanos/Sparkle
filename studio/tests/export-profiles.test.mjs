@@ -1,0 +1,58 @@
+import {test,after} from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true}});
+after(()=>server.close());
+const {makeMobileEncoder}=await server.ssrLoadModule('/src/legacy-device-images.ts');
+const {restorePatchIdentities,matchDeviceFields}=await server.ssrLoadModule('/src/legacy-v160-fields.ts');
+const image=(n,fields={})=>({bytes:new Uint8Array([n]),mime:'image/png',width:8,height:8,...fields});
+const pair=t=>({etc:t.bytes.slice(),pvr:t.bytes.slice()});
+test('warm mobile exports reuse encoded pixels across saves, refresh changes and isolate returned data',async()=>{
+ const batches=[];
+ const encode=makeMobileEncoder(async inputs=>{batches.push(inputs.length);return inputs.map(pair)});
+ const a=await encode([image(1),image(1),image(2)]);
+ a[0].etc[0]=41;
+ assert.equal(a[1].etc[0],1);
+ const b=await encode([image(2),image(1),image(3)]);
+ assert.deepEqual(b.map(x=>x.etc[0]),[2,1,3]);
+ await encode([image(1,{etcSize:4}),image(1,{pvrSize:16}),image(1,{alpha:true}),image(1,{mipmaps:true}),image(1,{etcPunchThrough:true}),image(1,{mime:'image/jpeg'}),image(1,{height:12})]);
+ assert.deepEqual(batches,[2,1,7]);
+});
+test('mobile texture entries are byte-bounded and failed encodes can be retried',async()=>{
+ let count=0;
+ const encode=makeMobileEncoder(async imgs=>{if(++count===1)throw Error('blocked');return imgs.map(pair)},4);
+ await assert.rejects(()=>encode([image(3)]),/blocked/);
+ for(const n of [3,2,3,4,3,2])await encode([image(n)]);
+ assert.equal(count,5);
+});
+const input=(tag,id)=>({modelName:'port_model',identifier:id,portTag:tag});
+const ports=(...children)=>({modelName:'patch_input_ports_model',children});
+const patch=(id,prototype,...children)=>({modelName:'patch_model',identifier:'patch_model:'+id,prototype,children});
+test('flattened group uses the authored sampler ports and constants without touching their values',()=>{
+ const op=patch('original','builtin.sampler',ports(input(1,'p1'),input(2,'p2')));
+ const group=patch('root','builtin.group.transition',ports(input(102,'a'),input(103,'b')),{modelName:'patches_model',children:[op]});
+ const doc={children:[{modelName:'patch_graphs_model',children:[group]}]};
+ const helper='template_patch_model:root_0';
+ const values=['start','end'].map((name,i)=>({name,identifier:helper+'&'+(i+1),connection:{componentIdentifier:'stub:'+helper+'&'+(i+1),portName:'signal'}}));
+ const compiled=[{type:'builtin.sampler',identifier:helper,inputs:values},...values.map((p,i)=>({identifier:p.connection.componentIdentifier,inputs:[],parameters:JSON.stringify({value:(i+1)*5})}))];
+ const rows=restorePatchIdentities(doc,compiled);
+ assert.deepEqual(rows.map(n=>n.identifier),['patch_model:original','stub:a','stub:b']);
+ assert.deepEqual(rows[0].inputs.map(p=>[p.identifier,p.connection.componentIdentifier]),[['p1','stub:a'],['p2','stub:b']]);
+ assert.equal(rows[1].parameters,'{"value":5}');
+ assert.equal(compiled[0].identifier,helper);
+ group.children[1].children.push(op);
+ assert.equal(restorePatchIdentities(doc,compiled),compiled);
+});
+test('v160 output drops empty later extensions while retaining authored transforms and light settings',()=>{
+ const id={modelName:'textureTransform'};
+ const mat={modelName:'metallicRoughnessPbrMaterial',clearcoatTextureTransform:id,specularTextureTransform:{...id,scaleU:.5},sheenColorTextureTransform:id,sheenColorTextureIdentifier:'cloth'};
+ const light={modelName:'ambientLightSource',hitTestingVolumes:[{name:'authored'}]};
+ const env={modelName:'environmentLightSource'};
+ const doc={children:[{modelName:'materials',children:[mat]},{modelName:'scene',children:[env,light]}]};
+ matchDeviceFields(doc);
+ assert(!('clearcoatTextureTransform' in mat));
+ assert.equal(mat.specularTextureTransform.scaleU,.5);
+ assert.equal(mat.sheenColorTextureTransform,id);
+ assert.deepEqual(env.layers,[]);
+ assert.equal(light.hitTestingVolumes[0].name,'authored');
+});

@@ -19,7 +19,7 @@ function input(node:Record<string,Json>,name:string):EyeGraphConnection|undefine
 /** Follow the explicitly stored Outside -> instance -> Inside output/input ->
  * Outside input path. Admit only direct, typed pass-through blocks; a computed
  * output, missing instance, or ambiguous name cannot become a fabricated default. */
-export function eyeColorPassThroughBindings(main:Json,prototypes:ReadonlyMap<string,Json>):Map<string,EyeGraphConnection>{
+export function eyeColorPassThroughBindings(main:Json,prototypes:Pick<ReadonlyMap<string,Json>,'get'>):Map<string,EyeGraphConnection>{
   const host=objects(main),aliases=new Map<string,EyeGraphConnection>();
   for(const output of host.filter(n=>n.modelName==='component'&&n.type==='builtin.blockOutputOutside')){
     const p=params(output);

@@ -1,10 +1,14 @@
 import {FaceWarpPreview} from './face-warp-preview';
+import {ElementFeedback} from './element-feedback';
 import {sceneSkin} from './scene-skin';
 import {compiledWarpVersion,loadCompiledFaceWarpMask} from './compiled-face-warp-mask';
+import {PaintCamera} from './paint-camera';
 import {writesWindowDepthBeforeHardware} from './window-depth-pass';
 import {publicAsset} from './public-asset';
 import {ScreenCanvas} from './screen-canvas';
 import type {BodyTrack} from './simulation-motion';
+import {bodyPositions} from './body-position';
+import {compiledBodyPositions} from './compiled-body';
 import {hasScreenContent,sourceLayouts} from './native-layout-tree';
 import {TapInstructionOverlay} from './tap-instruction-overlay';
 import {warheadShellTexture} from './warhead-shell';
@@ -20,7 +24,7 @@ import {applyFaceSurfaces,validateTrackedFace,type TrackedFaceGeometry,type Face
 import {AuthoredFaceDeformation,authoredFaceTargets,compiledShapeTargets,compiledFaceTargets,supportsAuthoredTinsel} from './authored-face';
 import {TinselFaceMaterials,type FaceTextureBinding} from './tinsel-face-materials';
 import {TinselFaceWarp,isTinselWarpCollectionMember,type TinselWarpProducerGeometry} from './tinsel-face-warp';
-import {createSparkFallbackTexture,createSparkFallbackMaterial} from './fallback-surface';
+import {createSparkFallbackTexture,createSparkFallbackMaterial,emptySparkSlots} from './fallback-surface';
 import {loadTinselParticles} from './particle-assets';
 import {loadSourceParticles} from './source-particles';
 import {loadCompiledParticles} from './compiled-particles';
@@ -52,20 +56,24 @@ import {authoredFacePassMask,loadAuthoredFacePassMask} from './authored-retouch'
 import {authoredFaceProcessors} from './authored-face-passes';
 import {patchMaskedBaseColors} from './patch-masked-base-color';
 import {authoredTrackerSlots} from './authored-tracker-slots';
+import {faceTrackerOverrides} from './face-ports';
 import {admitPackagedBlockSceneMeshes,isBlockAdmitEyeMesh} from './block-scene-admit';
 import {getEyeColorSdfTexture} from './eyecolor-sdf-runtime';
+import {previewLegacySignals,authoredSignalTexture,bindLegacyEyes,compiledEyeDrivers,bindEyeDrivers} from './legacy-signal-preview';
 import {modernDiffuseProgram} from './modern-diffuse-program';
 import {PatchMaterial,isStaticSurfaceProgram,bindSurfaceDiffuse,type PatchProgram} from './patch-material';
 import {admitCompiledTexturePaint,admitCompiledSolidColorPaint} from './compiled-color-paint';
 import {createCompiledColorPaintMaterial} from './solid-color-paint';
 import {loadMissingCompiledSourceTextures,loadSourceFileNormalMaps,loadSourceFileTextures,loadSourceTextureSequences,nativeMaterialTextureBindings,nativeSpecularColorTexture,sourceAlphaSlot,sourceEmissiveSlot,sourceMultiplyAlphaSlot} from './source-file-textures';
 import {mountAuthoredBlockMeshes} from './authored-block-instances';
+import type {TrackedBlock} from './tracked-blocks';
 import {bindLegacyBaseColorAlpha} from './legacy-base-color-alpha';
 import {legacyCompiledMaterialImages} from './legacy-compiled-material-images';
 import {surfacePatchPlayback} from './surface-patch-playback';
 import {EyelidTransforms} from './eyelid-transform-patches';
 import {eyelidMaterialPatches} from './eyelid-material-patches';
 import {applyFacePositions,applyEyeBindings,facePositionPatches,type EyeBinding} from './face-position-patches';
+import {compiledLandmarks} from './compiled-landmarks';
 import type {scriptVectorPatches} from './script-vector-patches';
 import {applyAuthoredDiffuse} from './compiled-image-textures';
 import {setDefaultDiffuseTexture} from './default-gaze-materials';
@@ -76,8 +84,9 @@ import {bindSparkPointAttenuation} from './spark-point-attenuation';
 import {renderCadence} from './render-cadence';
 import {sourceBlendOptions} from './material-blend';
 import {earlierLayerFaces,leadsImportedModels} from './face-depth-order';
+import {faceNeedsDepthPass} from './face-depth-pass';
 import {SourceCameraVisibility,sourceCameraRestrictions,manualWorldOrder,fitRecordedDepth,pointAtDepth,type CameraSide} from './source-camera-visibility';
-import {sourceDefaultMaterials,bindDefaultLighting} from './source-default-lighting';
+import {sourceDefaultMaterials,bindDefaultLighting,bindGraphLighting} from './source-default-lighting';
 import type {CompatibilityCore,PreviewMaterial,Project} from './core';
 
 export interface RenderStatus {loading:boolean;meshes:number;triangles:number;requested:number;errors:string[];consoleLevels?:Map<string,'info'|'warning'>;dynamicFaces:number;neutralFaces:number;extractionFaces:number;environmentMaterials:number;recoveredMaterials:number;sourceLights:number;particleEmitters:number}
@@ -140,6 +149,7 @@ export class Viewport {
   renderedFrames=0;
   private objects=new THREE.Group();
   private screenCanvas?:ScreenCanvas;
+  private feedback?:ElementFeedback;
   private studioLights=new THREE.Group();
   private sourceLights=new Set<THREE.Light>();
   private sceneGrid=new THREE.GridHelper(20,40,0x4a5355,0x272e30);
@@ -154,7 +164,16 @@ export class Viewport {
   private nodeGroups=new Map<string,THREE.Object3D>();
   private sourceCamera=new SourceCameraVisibility();
   private recordedHands:THREE.Group[]=[];
-  placeRecordedBody(track:BodyTrack,frame:number){this.screenCanvas?.body?.seek(track,frame);}
+  get usesHandTracking(){return this.recordedHands.length>0;}
+  private bodyMotion?:ReturnType<typeof bodyPositions>;
+  placeRecordedBody(track:BodyTrack,frame:number,width:number,height:number){
+    this.screenCanvas?.body?.seek(track,frame);
+    this.bodyMotion?.seek(track.frames[frame]??[],width,height);
+  }
+  placeDetectedBody(points:number[],seconds:number,reset:boolean,width:number,height:number){
+    this.screenCanvas?.body?.present(points,seconds,reset);
+    this.bodyMotion?.seek(points,width,height);
+  }
   placeRecordedHands(centers:readonly number[],offset:number,image:{width:number;height:number},camera:Calibration){
     // Apply the detected box center in camera space, above the original
     // local transform. Both views use the image's uncropped calibration.
@@ -169,6 +188,7 @@ export class Viewport {
   private simulatedTarget?:string;
   setCameraSide(side:CameraSide){
     this.sourceCamera.setSide(side);
+    this.instructions.setCameraSide(side,this.simulatorTimeSeconds);
     this.surfacePatches?.event('back',side==='back');
     this.surfacePatches?.event('front',side==='front');
     this.motionLoadDrawRequested=true;
@@ -195,8 +215,10 @@ export class Viewport {
   private legacyMaterialImages?:ReturnType<typeof legacyCompiledMaterialImages>;
   private surfacePatches?:ReturnType<typeof surfacePatchPlayback>;
   private eyelidTransforms?:EyelidTransforms;
+  private trackedBlocks:TrackedBlock[]=[];
   private eyelidMaterials?:ReturnType<typeof eyelidMaterialPatches>;
   private facePositions:ReturnType<typeof facePositionPatches>=[];
+  private landmarkMotion?:ReturnType<typeof compiledLandmarks>;
   private sourceEyes:EyeBinding[]=[];
   private scriptPositions?:{bindings:ReturnType<typeof scriptVectorPatches>;apply:typeof import('./script-vector-patches').applyScriptVectors};
   private authoring?:StudioManipulator;
@@ -246,6 +268,10 @@ export class Viewport {
   private animateViewChanges=false;
   private orbitAnimation?:{started:number;direction:THREE.Vector3;rotation:THREE.Quaternion;distance:number};
   private particleSimulatorTimeSeconds?:number;
+  private particleSeekPending=false;
+  /** A timeline drag must not inherit the random stream consumed by the
+   * brief autoplay before a pause. Re-seed on delivery of the requested frame. */
+  seekParticlesOnNextFrame(){this.particleSeekPending=!!this.particles;}
   private particleFailed=false;
   private particleBindings=new Map<string,ParticleBinding>();
   private particleIdentity='';
@@ -262,6 +288,7 @@ export class Viewport {
   private extractionMaterials:{material:THREE.MeshBasicMaterial|THREE.MeshPhongMaterial|THREE.MeshStandardMaterial;recovered?:THREE.ShaderMaterial;textureId:string;role:'diffuse'|'emissive'}[]=[];
   private facePaint?:FacePaintMaterials;
   private solidColorPaint:THREE.ShaderMaterial[]=[];
+  private readonly paintCamera=new PaintCamera();
   private warheadMakeupPaint:THREE.ShaderMaterial[]=[];
   private liveImagery?:TrackedImagery;
   private compiledCameraCanvas=false;
@@ -458,8 +485,8 @@ export class Viewport {
     });
   }
   get trackingAvailable(){return this.motionAllowed;}
-  get screenCameraAvailable(){return this.compiledCameraCanvas||!!this.screenCanvas?.count;}
-  get screenLayerCount(){return this.screenCanvas?.count??0;}
+  get screenCameraAvailable(){return !!this.feedback||this.compiledCameraCanvas||!!this.screenCanvas?.count;}
+  get screenLayerCount(){return (this.screenCanvas?.count??0)+(this.feedback?1:0);}
   get needsPersonMatte(){return !!this.screenCanvas?.needsPersonMatte;}
   setPersonMatte(mask:Float32Array){this.screenCanvas?.setPersonMatte(mask,this.renderer);}
   get screenHandlesTap(){return !!(this.screenCanvas?.handlesTap||this.surfacePatches?.handlesTap||this.gestureTransforms?.handlesPan);}
@@ -588,10 +615,13 @@ export class Viewport {
     for(const rig of this.motionRigs)rig.object.visible=!!frame&&rig.faceSlot===0&&rig.visible;
     const selectedObject=this.nodeGroups.get(this.selected);if(this.selection&&selectedObject)this.selection.visible=this.selectedGuideEnabled(selectedObject)&&this.visible(selectedObject);
     if(this.compiledWarp)this.warpPositions=frame?.positions;
-    if(!frame){this.eyelidTransforms?.sampleParticles();this.scriptPositions?.apply(this.scriptPositions.bindings,undefined,timeMs);this.retouch?.track(undefined);this.facePaint?.reset();this.resetSolidColorPaint();this.resetWarheadMakeupPaint();this.selection?.update();return;}
+    for(const rig of this.trackedBlocks)rig.update(frame);
+    if(!frame){this.surfacePatches?.facePose();this.eyelidTransforms?.sampleParticles();this.scriptPositions?.apply(this.scriptPositions.bindings,undefined,timeMs);this.retouch?.track(undefined);this.facePaint?.reset();this.resetSolidColorPaint();this.resetWarheadMakeupPaint();this.selection?.update();return;}
     this.retouch?.track(frame.positions);
     applyFaceSurfaces(this.firstFaceSurfaces,frame);
     applyFacePositions(this.facePositions,frame.positions);
+    this.landmarkMotion?.update(frame.positions);
+    this.surfacePatches?.facePose(frame.matrix);
     this.eyelidTransforms?.update(frame.positions,this.surfacePatches?.usesBlink||this.screenCanvas?.usesBlink,frame.matrix);
     this.eyelidMaterials?.update(frame.positions);
     this.applyTrackedEyes(frame);
@@ -617,7 +647,7 @@ export class Viewport {
     if(!this.screenCameraAvailable||!video.videoWidth||!video.videoHeight)throw Error('Screen camera input is unavailable.');
     this.resetMotion();
     const texture=new THREE.VideoTexture(video);
-    texture.colorSpace=THREE.SRGBColorSpace;
+    texture.colorSpace=this.feedback?THREE.NoColorSpace:THREE.SRGBColorSpace;
     const scene=new THREE.Scene();scene.background=texture;
     this.screenVideo={video,texture,scene};
     this.cameraView=true;this.controls.enabled=false;this.grid.visible=false;
@@ -637,13 +667,14 @@ export class Viewport {
     if(!Number.isFinite(mediaTimeSeconds)||mediaTimeSeconds<0)throw new Error('Simulator media time must be a finite nonnegative number.');
     // Keep the shared recording clock and camera plate active for scenes that lack validated camera clipping or a screen rectangle.
     if(this.motionAllowed)this.applyTrackedFace(frame,mediaTimeSeconds*1000);
-    if(this.simulatorTimeSeconds===undefined){
+    if(this.simulatorTimeSeconds===undefined||this.particleSeekPending){
+      this.particleSeekPending=false;
       this.particles?.reset();this.particleSimulatorTimeSeconds=undefined;this.particleClock=performance.now();
     }
     this.simulatorTimeSeconds=mediaTimeSeconds;
     if(!this.simulatorImage){
       this.simulatorImage=new THREE.CanvasTexture(image);
-      this.simulatorImage.colorSpace=THREE.SRGBColorSpace;
+      this.simulatorImage.colorSpace=this.feedback?THREE.NoColorSpace:THREE.SRGBColorSpace;
       this.simulatorImage.generateMipmaps=false;this.simulatorImage.minFilter=THREE.LinearFilter;
       this.simulatorBackdrop=this.simulatorImage.clone() as THREE.CanvasTexture;
       if(!deviceView&&this.focalDepth>0){
@@ -697,12 +728,16 @@ export class Viewport {
     }
   }
   resetMotion(){
+    for(const rig of this.trackedBlocks)rig.update(null);
+    this.bodyMotion?.reset();
     this.screenCanvas?.body?.reset();
+    this.feedback?.reset();
     for(const gate of this.recordedHands){gate.visible=true;gate.position.set(0,0,0);}
     if(this.screenVideo){
       this.screenVideo.video.removeEventListener('resize',this.resizeScreenVideo);
       this.screenVideo.scene.background=null;this.screenVideo.texture.dispose();this.screenVideo=undefined;
     }
+    this.particleSeekPending=false;
     this.simulatorTimeSeconds=undefined;this.particleSimulatorTimeSeconds=undefined;this.particleClock=performance.now();this.particles?.reset();
     this.screenCanvas?.cameraImage(null);
     this.motionLoadRequest++;this.motionLoading=false;
@@ -722,6 +757,7 @@ export class Viewport {
     for(const {mesh,neutral} of this.motionMeshes){if(mesh.geometry!==neutral){if(!released.has(mesh.geometry)){mesh.geometry.dispose();released.add(mesh.geometry);}mesh.geometry=neutral;}}
     for(const rig of this.motionRigs){releaseTrackedWorldTransform(rig.object);applySourceLocalTransform(rig.object,rig.base.elements);}
     this.applyTrackedEyes();
+    this.surfacePatches?.facePose();
     this.eyelidTransforms?.reset();
     this.eyelidMaterials?.reset();
     applyEyeBindings(this.sourceEyes);
@@ -741,11 +777,14 @@ export class Viewport {
   private applyMotion(){
     if(!this.motionActive||!this.motion||!this.motionRig)return;
     const frame=this.motion.frames[this.motionFrame];
+    for(const rig of this.trackedBlocks)rig.update(frame);
     this.imagery?.setFrame(this.motionFrame);
     this.retouch?.track(frame.positions);
     if(this.compiledWarp)this.warpPositions=frame.positions;
     applyFaceSurfaces(this.firstFaceSurfaces,frame);
     applyFacePositions(this.facePositions,frame.positions);
+    this.landmarkMotion?.update(frame.positions);
+    this.surfacePatches?.facePose(frame.matrix);
     this.eyelidTransforms?.update(frame.positions,this.surfacePatches?.usesBlink||this.screenCanvas?.usesBlink,frame.matrix);
     this.eyelidMaterials?.update(frame.positions);
     applyEyeBindings(this.sourceEyes,frame);
@@ -780,6 +819,10 @@ export class Viewport {
         if(recovered)setDefaultDiffuseTexture(recovered,texture);
       }else if(material instanceof THREE.MeshPhongMaterial||material instanceof THREE.MeshStandardMaterial){
         if(material.emissiveMap!==texture){material.emissiveMap=texture;material.needsUpdate=true;}
+        if(recovered){
+          recovered.uniforms.defaultEmissiveTexture.value=texture;
+          recovered.uniforms.defaultEmissivePresent.value=texture!==null;
+        }
       }
     }
   }
@@ -802,7 +845,7 @@ export class Viewport {
       }
       if(this.extractionMaterials.some(item=>item.material===base&&item.role===role&&item.textureId===textureId))continue;
       this.extractionMaterials.push({material:base as THREE.MeshBasicMaterial|THREE.MeshPhongMaterial|THREE.MeshStandardMaterial,
-        recovered:role==='diffuse'?recovered:undefined,textureId,role});
+        recovered:role==='diffuse'||recovered?.userData.sparkEmissiveTextureId===textureId?recovered:undefined,textureId,role});
     }
   }
   setPresentation(enabled:boolean){this.presentation=enabled;this.grid.visible=this.editorGrid&&!enabled&&!this.cameraView;this.instructions.setPresentation(enabled);}
@@ -939,6 +982,13 @@ export class Viewport {
       }
     }
     if(this.authoring && this.authoring.gizmo.camera!==camera)this.authoring.gizmo.camera=camera;
+    if(this.feedback&&this.cameraView){
+      const video=this.screenVideo,texture=video?.texture??this.simulatorBackdrop;
+      if(texture){
+        this.feedback.draw(this.renderer,texture,video?video.video.currentTime:this.simulatorTimeSeconds??0);
+        return;
+      }
+    }
     if(this.screenVideo){
       this.renderer.render(this.screenVideo.scene,this.camera);
       this.screenCanvas?.setView(true);this.screenCanvas?.draw(this.renderer);
@@ -1013,6 +1063,7 @@ export class Viewport {
     }
   }
   private clear(){
+    for(const rig of this.trackedBlocks.splice(0))rig.dispose();
     this.clearGuideWire();
     this.simulatorTimeSeconds=undefined;this.particleSimulatorTimeSeconds=undefined;
     if(this.screenHandlesPinch)this.renderer.domElement.style.setProperty('touch-action','none');
@@ -1021,8 +1072,9 @@ export class Viewport {
     this.surfacePatches?.dispose();this.surfacePatches=undefined;
     this.eyelidTransforms=undefined;
     this.eyelidMaterials=undefined;
-    this.gestureTransforms=undefined;this.startingPose.clear();
+    this.gestureTransforms=undefined;this.bodyMotion=undefined;this.startingPose.clear();
     this.screenCanvas?.dispose();this.screenCanvas=undefined;
+    this.feedback?.dispose();this.feedback=undefined;
     this.authoring?.select('');
     this.motionLoadRequest++;this.motionLoading=false;
     for(const face of this.authoredFaces)face.dispose();this.authoredFaces.clear();
@@ -1051,7 +1103,7 @@ export class Viewport {
     if(this.scene.background&&this.tinselWarp)this.scene.background=null;
     for(const surface of this.tinselWarpSurfaces)if(surface.neutral!==surface.mesh.geometry)surface.neutral.dispose();
     this.tinselWarp?.dispose();this.tinselWarp=undefined;this.tinselWarpSurfaces=[];this.tinselFaceDepth=undefined;
-    this.facePaint?.clear();this.facePaint=undefined;this.solidColorPaint=[];this.resetWarheadMakeupPaint();
+    this.facePaint?.clear();this.facePaint=undefined;this.paintCamera.dispose();this.solidColorPaint=[];this.resetWarheadMakeupPaint();
     this.fallbackTexture?.dispose();this.fallbackTexture=undefined;
     if(this.liveTracking||this.simulatorImage||this.screenVideo)this.resetMotion();
     this.compiledCameraCanvas=false;
@@ -1059,6 +1111,7 @@ export class Viewport {
     this.extractionMaterials=[];for(const {bake} of this.extractions.values())bake.dispose();this.extractions.clear();
     const releasedMotion=new Set<THREE.BufferGeometry>();
     for(const {mesh,neutral} of this.motionMeshes)if(mesh.geometry!==neutral&&!releasedMotion.has(mesh.geometry)){mesh.geometry.dispose();releasedMotion.add(mesh.geometry);if(!neutral.userData.preservedAsset)neutral.dispose();}
+    this.landmarkMotion=undefined;
     this.motionMeshes=[];this.firstFaceSurfaces=[];this.motionRig=undefined;this.motionRigs=[];this.trackedEyes=[];this.sourceEyes=[];this.surfaceExpression=undefined;this.motionAllowed=false;
     if(this.selection){this.scene.remove(this.selection);this.selection.geometry.dispose();(this.selection.material as THREE.Material).dispose();this.selection=undefined;}
     const materials=new Set<THREE.Material>();
@@ -1070,14 +1123,17 @@ export class Viewport {
   private bindSolidColorPaint(projection:THREE.Matrix4,scale:readonly number[],camera:THREE.Texture){
     if(!this.solidColorPaint.length)return;
     if(!projection.elements.every(Number.isFinite)||scale.length!==2||!scale.every(Number.isFinite))return;
+    const sampler=this.paintCamera.sample(camera,this.classic instanceof CompiledSceneRuntime?this.classic.profile.requiredSdkVersion:undefined,
+      this.compiledWarp?.mask.userData.sparkCompiledWarpMask?.version);
     for(const material of this.solidColorPaint){
       (material.uniforms.paintVideoProjection.value as THREE.Matrix4).copy(projection);
       (material.uniforms.paintVideoScale.value as THREE.Vector2).fromArray(scale);
-      material.uniforms.paintCameraTexture.value=camera;
+      material.uniforms.paintCameraTexture.value=material.userData.sparkMaterialFamily==='colorPaintMissingDiffuse'?camera:sampler;
       material.uniforms.paintActive.value=true;
     }
   }
   private resetSolidColorPaint(){
+    this.paintCamera.dispose();
     for(const material of this.solidColorPaint){
       material.uniforms.paintCameraTexture.value=null;
       material.uniforms.paintActive.value=false;
@@ -1099,7 +1155,7 @@ export class Viewport {
     }
   }
   private material(value:PreviewMaterial,geometry:THREE.BufferGeometry,block?:{textures:Map<string,THREE.Texture>;normals:Map<string,{texture:THREE.Texture;scale:number}>;nativeTextureBindings:Map<string,Record<string,string>>}):THREE.Material{
-    if(value.omitted_features.includes('compiledColorPaintSolid')||value.omitted_features.includes('compiledColorPaintFile')){
+    if(value.omitted_features.some(f=>['compiledColorPaintSolid','compiledColorPaintFile','compiledColorPaintMissingDiffuse'].includes(f))){
       const id=value.image_textures?.diffuse?.texture_id;
       const image=id?this.compiledImages?.paintSampler(id):undefined;
       const material=createCompiledColorPaintMaterial(this.core!,value,image,geometry.hasAttribute('paintBasePosition'));
@@ -1124,7 +1180,7 @@ export class Viewport {
     const diffuseTextureId=value.diffuse_texture_id??nativeBindings.diffuseTextureName;
     const sourceMultiplyTexture=nativeBindings.multiplyTextureName?textures.get(nativeBindings.multiplyTextureName):undefined;
     const sourceFile=(!block?this.textureSequences?.textures.get(value.source_node_id):undefined)??textures.get(value.source_node_id)??(diffuseTextureId?textures.get(diffuseTextureId):undefined);
-    const faceExtractOpaque=!!diffuseTextureId&&value.blend_mode==='alpha'&&!sourceFile;
+    const faceExtractOpaque=!!diffuseTextureId&&value.blend_mode==='alpha'&&!sourceFile&&!value.omitted_features.includes('blockEyeColorSdfDiffuse');
     if(faceExtractOpaque)blend.transparent=false;
     const common={color:rgb(value.color,value.color_encoding),opacity,...blend,
       side:value.double_sided||value.cull_mode==='none'?THREE.DoubleSide:value.cull_mode==='front'?THREE.BackSide:THREE.FrontSide,
@@ -1180,10 +1236,11 @@ export class Viewport {
       if(value.omitted_features.includes('blockEyeColorSdfDiffuse')&&geometry.hasAttribute('uv')&&'map' in material){
         const key=diffuseTextureId?.startsWith('eyecolor-sdf:')
           ?diffuseTextureId.slice('eyecolor-sdf:'.length):undefined;
-        const bake=key?getEyeColorSdfTexture(key):undefined;
+        const bake=key?getEyeColorSdfTexture(key):authoredSignalTexture(value);
         if(bake){
           const data=new Uint8Array(bake.rgba);
           const map=new THREE.DataTexture(data,bake.size,bake.size,THREE.RGBAFormat);
+          map.minFilter=map.magFilter=THREE.LinearFilter;
           map.colorSpace=THREE.SRGBColorSpace;
           map.needsUpdate=true;
           map.flipY=false;
@@ -1198,8 +1255,8 @@ export class Viewport {
       (material instanceof THREE.MeshStandardMaterial||material instanceof THREE.MeshPhongMaterial)){
       bindSparkPointAttenuation(material,this.sparkPointAttenuationPacked);
     }
-    // Existing recovered runtime admits no file image inputs. Retain the host
-    // material with its actual images until that runtime's profile is extended.
+    // Keep unsupported image combinations on the host material so they don't
+    // lose their texture when entering the recovered shader path.
     const extractedFaceImage=!!diffuseTextureId&&this.extractions.has(diffuseTextureId);
     const expression=!block&&geometry.hasAttribute('uv')&&this.surfaceExpression?.(value.source_node_id,material);
     if(!block&&this.solidDefaults.has(value.source_node_id)&&material instanceof THREE.MeshPhongMaterial&&
@@ -1207,9 +1264,15 @@ export class Viewport {
       bindDefaultLighting(material,this.nativeLighting);
     if(expression===null)return material; // animated expression binds to this host after scene assembly
     if(expression){bindSurfaceDiffuse(material,expression);return material;}
-    if(!block&&this.classic&&!value.clearcoat&&!Object.keys(value.image_textures??{}).length&&!extractedFaceImage){
+    const profile=this.classic instanceof CompiledSceneRuntime?this.classic.profile:undefined;
+    const imageCount=Object.keys(value.image_textures??{}).length;
+    const packaged=(profile?.name==='sdk133-standard-directional'||profile?.name==='sdk170-textured-standard')&&
+      material instanceof THREE.MeshPhongMaterial&&imageCount===1&&value.image_textures?.diffuse?.texture_id?material.map:null;
+    const compiledExtraction=profile?.name==='sdk148-extracted-face-specular'||
+      profile?.requiredSdkVersion==='171.0'&&diffuseTextureId===value.emissive_face_texture_id;
+    if(!block&&this.classic&&!value.clearcoat&&(!imageCount||packaged)&&(!extractedFaceImage||compiledExtraction)){
       try{
-        const recovered=this.classic.create(value,geometry,undefined,sourceFile,this.sourceFileTextures.get(sourceEmissiveSlot(value.source_node_id)),sourceMultiplyTexture);
+        const recovered=this.classic.create(value,geometry,undefined,packaged??sourceFile,this.sourceFileTextures.get(sourceEmissiveSlot(value.source_node_id)),sourceMultiplyTexture);
         if(recovered){this.materialPairs.set(material,recovered);this.materialBases.set(recovered,material);if(this.lighting==='recovered'&&!this.classicFailed)return recovered;}
       }catch(error){this.renderStatus?.errors.push(`${value.name}: ${error instanceof Error?error.message:String(error)}`);}
     }
@@ -1395,13 +1458,26 @@ export class Viewport {
       };
     }
     const compiledGraph=compiledDocument?project.compiled_scenes?.[compiledDocument]:undefined;
+    if(compiledDocument&&this.core&&this.presentation){
+      const feedback=await ElementFeedback.load(project,this.core);
+      if(generation!==this.generation){feedback?.dispose();return;}
+      if(feedback){this.feedback=feedback;status.meshes++;status.triangles+=2;}
+    }
     if(compiledGraph?.textures.some(texture=>texture.model==='cameraTexture')){
       const canvases=new Set(compiledGraph.objects.filter(node=>node.model==='canvas').map(node=>node.base.identifier));
       this.compiledCameraCanvas=compiledGraph.objects.some(node=>node.model==='image'&&node.parent_identifier!==null&&canvases.has(node.parent_identifier));
     }
     const authoredProcessors=authoredFaceProcessors(project);
     const retouchInputs=retouchSurfaces(project,authoredProcessors);
-    if(this.core)status.errors.push(...admitPackagedBlockSceneMeshes(this.core,project));
+    let signals:ReturnType<typeof previewLegacySignals>;
+    if(this.core&&!project.preview.compiled_document){
+      try{
+        signals=previewLegacySignals(this.core,project);
+        if(signals)project=signals.project;
+      }catch(error){status.errors.push('Legacy patch preview: '+(error instanceof Error?error.message:String(error)));}
+    }
+    const drivers=compiledEyeDrivers(project);
+    if(this.core)status.errors.push(...admitPackagedBlockSceneMeshes(this.core,project,drivers));
     const sparkOrder=sparkDrawOrders(project);
     status.requested=project.preview.mesh_instances;
     admitCompiledTexturePaint(project);
@@ -1512,7 +1588,7 @@ export class Viewport {
       mesh.position.set(n(p.position?.x,0),n(p.position?.y,0.5),n(p.position?.z,0));mesh.rotation.set(n(p.rotation?.x,0),n(p.rotation?.y,0),n(p.rotation?.z,0));mesh.scale.set(n(p.scale?.x,1),n(p.scale?.y,1),n(p.scale?.z,1));
       mesh.userData.sourceId=node.id;this.objects.add(mesh);this.nodeGroups.set(node.id,mesh);status.meshes++;status.triangles+=12;
     }
-    const placeEyes=project.preview.nodes.some(node=>node.name==='eyeball_left'||node.name==='eyeball_right');
+    const placeEyes=project.preview.nodes.some(node=>!drivers.get(node.id)?.position&&(node.name==='eyeball_left'||node.name==='eyeball_right'));
     let eyeCenters:{left:THREE.Vector3;right:THREE.Vector3}|undefined;
     const eyeScene=project.preview.compiled_document?project.compiled_scenes?.[project.preview.compiled_document]:undefined;
     if(placeEyes&&this.faces&&eyeScene?.scripting_world_unit==='m'){
@@ -1525,7 +1601,7 @@ export class Viewport {
       const group=node.model==='joint'?new THREE.Bone():new THREE.Group();group.name=node.name;group.userData.sourceId=node.id;group.visible=(cameraRestrictions.get(node.id)?.visibleInPreview??node.visible)&&!sparkOrder.hiddenNodes.has(node.id);group.renderOrder=sparkOrder.layerByNode.get(node.id)??0;
       group.userData.sourceModel=node.model;
       applySourceLocalTransform(group,node.local_matrix);
-      if(eyeCenters&&(node.name==='eyeball_left'||node.name==='eyeball_right')){
+      if(eyeCenters&&!drivers.get(node.id)?.position&&(node.name==='eyeball_left'||node.name==='eyeball_right')){
         const elements=group.matrix.elements;
         if(elements[12]===0&&elements[13]===0&&elements[14]===0){
           // Original IrisTracking enum: Left=0 uses vertices 119/66 (negative X).
@@ -1550,6 +1626,10 @@ export class Viewport {
     }
     this.sourceEyes=[];
     this.facePositions=facePositionPatches(project,this.nodeGroups,this.sourceEyes);
+    this.sourceEyes.push(...bindEyeDrivers(drivers,this.nodeGroups));
+    if(signals)this.sourceEyes.push(...bindLegacyEyes(project,signals.document,signals.components,this.nodeGroups));
+    this.landmarkMotion=compiledLandmarks(project,this.nodeGroups);
+    if(compiledDocument)this.bodyMotion=compiledBodyPositions(project,this.nodeGroups);
     applyEyeBindings(this.sourceEyes);
     this.scriptPositions=undefined;
     if(this.core&&!compiledDocument&&project.nodes.some(n=>n.model==='script_patch_read_variable_model')){
@@ -1559,6 +1639,7 @@ export class Viewport {
       if(bindings.length)this.scriptPositions={bindings,apply:runtime.applyScriptVectors};
     }
     if(!compiledDocument&&this.core){
+      this.bodyMotion=bodyPositions(project,this.core,this.nodeGroups);
       const routes=modernGestureTransformRoutes(project,this.core);
       this.gestureTransforms=new ModernGestureTransforms(routes,this.nodeGroups,this.core);
       if(this.gestureTransforms.active){
@@ -1621,12 +1702,15 @@ export class Viewport {
     const compiledSlots=compiledGraph?new Map(compiledGraph.objects
       .filter(o=>o.model==='facetracker'&&/^[0-4]$/.test(o.tracker_face_id_decimal??''))
       .map(o=>[`${compiledDocument}#${o.pointer}`,Number(o.tracker_face_id_decimal)])):undefined;
-    const trackerSlots=compiledSlots??authoringSlots;
+    const overrides=compiledGraph?new Map<string,number>():faceTrackerOverrides(project);
+    const trackerSlots=compiledSlots??(authoringSlots&&new Map([...authoringSlots,...overrides]));
     // Each tracking component writes a global pose. Nested trackers do not
     // accumulate the parent's detected transform a second time.
     if(authoringSlots||compiledGraph){
       this.motionRigs=trackers.map(node=>{const object=this.nodeGroups.get(node.id)!;return {object,base:object.matrix.clone(),visible:object.visible,faceSlot:trackerSlots?.get(node.id)??-1};});
-      this.motionRig=this.motionRigs.find(rig=>rig.faceSlot===0)?.object;
+      // The recording has one detection. Keep sampling even if every
+      // producer asks for a different slot, so its children are hidden.
+      this.motionRig=this.motionRigs.find(rig=>rig.faceSlot===0)?.object??(overrides.size?this.motionRigs[0]?.object:undefined);
     }
     // Parent authoring lights to their real scene nodes. The light then inherits
     // visibility, transforms, tracker poses and animation just like its siblings.
@@ -1692,7 +1776,7 @@ export class Viewport {
         renderNotices(status,'info',
           `Host Spark point attenuation: shared packed [${points.sharedPackedAttenuation.join(',')}] queued for MeshStandard/Phong materials (locate-prayer-attenuation-decay 1/(c+l*d+(sqrt(q)*d)^2)).`,
         );
-      }
+      }else this.sparkPointAttenuationPacked=points.materialBinding();
     }catch(error){
       status.errors.push('Host point-light staging unavailable: '+(error instanceof Error?error.message:String(error)));
     }
@@ -1701,6 +1785,15 @@ export class Viewport {
     // Extraction-only nodes retain their bindings without an invented material.
     const authoring135=supportsAuthoring135Preview(project);
     const compiledTargets=compiledFaceTargets(project,status.errors);
+    if(!compiledDocument&&project.package&&project.versions.length===1&&project.versions[0]===133){
+      for(const node of project.preview.nodes){
+        if(!node.face||node.face.distortion_mode!=='vertex'||node.face.draw_halo||authoredProcessors.has(node.id)||!node.visible)continue;
+        try{
+          const targets=authoredFaceTargets(project,node.id);
+          if(targets.length)compiledTargets.set(node.id,targets);
+        }catch(error){status.errors.push('Authored face deformation unavailable: '+String(error));}
+      }
+    }
     const warpCandidates=compiledGraph?.objects.filter(object=>object.base.render_pass==='preProcessorWarp'&&object.face?.halo==='on')??[];
     const warpBindings:{id:string;targets:ReturnType<typeof compiledShapeTargets>;loadMask:()=>Promise<THREE.DataTexture>;eyes:string;mouth:string}[]=[];
     if(warpCandidates.length){
@@ -1718,7 +1811,7 @@ export class Viewport {
         }
       }catch(error){warpBindings.length=0;status.errors.push('Compiled face warp unavailable: '+String(error));}
     }
-    if(!compiledDocument&&project.package&&project.versions.length===1&&project.versions[0]===68){
+    if(!compiledDocument&&project.package&&project.versions.length===1&&[68,74,133].includes(project.versions[0])){
       try{
         for(const preview of project.preview.nodes){
           if(authoredProcessors.get(preview.id)!=='preProcessorWarp'||!preview.face)continue;
@@ -1870,6 +1963,12 @@ export class Viewport {
           const objectOrder=sparkOrder.objectOrders.get(node.id)??0;
           mesh.renderOrder=objectOrder*SPARK_DRAW_ORDER_STRIDE+(siblingOrder>=0?siblingOrder:0);
           if(siblingOrder>=0)mesh.userData.sparkFaceSiblingOrder=siblingOrder;
+          // The v133 player draws the first alpha face before the tracker's
+          // hardware. Otherwise the later depth pass punches holes in its paint.
+          if(this.classic instanceof CompiledSceneRuntime&&this.classic.profile.requiredSdkVersion==='133.0'&&
+            source.kind==='phong'&&source.image_textures?.diffuse&&source.blend_mode==='alpha'&&
+            material.transparent&&material.depthWrite&&material.depthTest&&leadsImportedModels(node,project.preview.nodes))
+            mesh.renderOrder=objectOrder*SPARK_DRAW_ORDER_STRIDE-.5;
           // Keep a leading screen-blended face in the same depth queue as the
           // following objects. Its existing screen factors still composite its color.
           if(source.blend_mode==='screen'&&source.diffuse_texture_id&&this.extractions.has(source.diffuse_texture_id)&&
@@ -1881,6 +1980,14 @@ export class Viewport {
           this.recordFaceExtractionBindings(material,source,node.name,status);
           this.nodeGroups.get(node.id)!.add(mesh);status.neutralFaces++;status.meshes++;status.triangles+=asset.triangles;
           this.motionMeshes.push({mesh,neutral:geometry,deform});
+          if(material.depthWrite&&material.depthTest&&faceNeedsDepthPass(node,source,project.preview.nodes)){
+            const depth=new THREE.Mesh(geometry,new THREE.MeshBasicMaterial({
+              colorWrite:false,depthTest:true,depthWrite:true,side:material.side,blending:THREE.NoBlending
+            }));
+            depth.name='Face depth';depth.renderOrder=-10000;
+            this.nodeGroups.get(node.id)!.add(depth);
+            this.motionMeshes.push({mesh:depth,neutral:geometry,deform});
+          }
           if(compiledGraph||node.name==='facemeshMakeup'||hasEditableMakeupSink(project,node.material_ids)){
             const makeup=await warheadMakeupMaterial(project,node.name,this.core!,node.material_ids);
             if(generation!==this.generation){makeup?.dispose();return;}
@@ -1889,6 +1996,7 @@ export class Viewport {
               const destination=(compiledGraph||makeup.userData.authoredDiffuseSlot)&&project.nodes.find(item=>item.id===source.source_node_id);
               if(destination&&destination.model==='defaultMaterial'){
                 const base=this.materialBases.get(material)??material;
+                if(compiledGraph)bindGraphLighting(base,this.nativeLighting);
                 bindMakeupDiffuseSlot(base,makeup);
                 const recovered=this.materialPairs.get(base);
                 if(recovered)bindMakeupDiffuseSlot(recovered,makeup);
@@ -2053,7 +2161,21 @@ export class Viewport {
         }
       }
     }
-    const mounted=this.core?mountAuthoredBlockMeshes(project,this.core,this.nodeGroups,status.errors):[];
+    let mounted=this.core?mountAuthoredBlockMeshes(project,this.core,this.nodeGroups,status.errors):[];
+    if(this.core&&this.library&&(project.compiled_block_links?.length||mounted.some(m=>m.project.nodes.some(n=>n.model==='skeleton')))){
+      try{
+        const {mountTrackedBlocks}=await import('./tracked-blocks');
+        if(generation!==this.generation)return;
+        await mountTrackedBlocks(this.core,project,this.library,mounted,this.nodeGroups,sparkOrder.objectOrders,
+          SPARK_DRAW_ORDER_STRIDE,()=>generation===this.generation,rig=>{
+            this.trackedBlocks.push(rig);
+            status.requested+=rig.meshes;status.meshes+=rig.meshes;status.triangles+=rig.triangles;
+          });
+      }catch(error){status.errors.push('Tracked block: '+String(error));}
+      if(generation!==this.generation)return;
+      // Successful mounts replace the original static draw exactly once.
+      mounted=mounted.filter(m=>!this.trackedBlocks.some(r=>r.id===m.instance));
+    }
     status.requested+=mounted.length;
     const own=project.preview.nodes.filter(n=>n.asset_locator);
     const items=[...own,...mounted.map(m=>m.node)];
@@ -2094,6 +2216,7 @@ export class Viewport {
         }};
         await Promise.all(Array.from({length:4},worker));
         if(generation!==this.generation)return;
+        const emptySlot=emptySparkSlots(project);
         // Allocate materials and meshes in saved scene order. Request completion
         // must not change renderer tie-breaking at overlapping surface edges.
         for(let index=0;index<items.length;index++){const node=items[index];
@@ -2102,13 +2225,17 @@ export class Viewport {
             const child=mounted[index-own.length];
             const owner=child?.project??project;
             const block=child?blocks.get(owner):undefined;
-            const fallback=!child&&!node.material_ids.length&&authoredTinsel;
+            const authoredFallback=!child&&!node.material_ids.length&&authoredTinsel;
             const surfaces=asset.surfaces??[asset];
             if(node.material_ids.length&&node.material_ids.length!==surfaces.length)throw new Error('Saved material bindings do not match the GLB surface count.');
             for(let surfaceIndex=0;surfaceIndex<surfaces.length;surfaceIndex++){
             try{
             const surface=surfaces[surfaceIndex];
             const id=node.material_ids[surfaceIndex],source=owner.preview.materials[id];
+            // Match the Player path. A UV-bearing primitive still uses glTF's
+            // default material. A checker on that path overwrites real shading.
+            const fallback=authoredFallback||(!child&&!id&&surface.embeddedMaterialInfo===null&&!surface.geometry.hasAttribute('uv')&&
+              emptySlot(node.id,surfaceIndex,surfaces.length));
             const gltfInfo=!fallback&&!id?surface.embeddedMaterialInfo:undefined;
             const gltfDefault=gltfInfo===null;
             const gltfEmbedded=!!gltfInfo;
@@ -2165,7 +2292,8 @@ export class Viewport {
             }
             // Keep material surfaces at one Spark object rank so view-depth sorting can resolve overlap.
             // eyeColor eyeballs (grafted or inlined) must draw after translucent helms.
-            if(!child&&isBlockAdmitEyeMesh(node,project.preview.nodes))mesh.renderOrder=sparkOrder.lateRenderOrder;
+            const drivenEyeSurface=!!node.parent&&drivers.has(node.parent)&&!!source?.omitted_features.includes('blockEyeDepthOrdering');
+            if(!child&&isBlockAdmitEyeMesh(node,project.preview.nodes,drivenEyeSurface))mesh.renderOrder=sparkOrder.lateRenderOrder;
             (child?.group??this.nodeGroups.get(node.id)!).add(mesh);status.meshes++;status.triangles+=surface.triangles;
             }catch(error){status.errors.push(`${node.name} surface ${surfaceIndex+1}: ${error instanceof Error?error.message:String(error)}`);}
             }
@@ -2347,7 +2475,16 @@ export class Viewport {
       if(n.face!.draw_halo||n.face!.resolution!=='high')return false;
       const group=this.nodeGroups.get(n.id);
       const slot=group&&this.rigSlot(group);
-      return compiledGraph?slot!==undefined:!!authoringSlots&&slot===n.face!.face_id;
+      if(compiledGraph)return slot!==undefined;
+      if(!authoringSlots)return false;
+      if(slot===n.face!.face_id)return true;
+      // Check the mesh against its original tracker before applying a
+      // connected Face Select signal to the entire rig.
+      for(let parent=group?.parent;parent;parent=parent.parent){
+        const owner=trackers.find(t=>this.nodeGroups.get(t.id)===parent);
+        if(owner)return overrides.has(owner.id)&&authoringSlots.get(owner.id)===n.face!.face_id;
+      }
+      return false;
     });
     this.motionAllowed=canDriveTrackers&&compiledTrackingAllowed&&!!this.cameraClipping&&!!this.motionRig&&hasTrackedGeometry&&this.motionMeshes.every(m=>withinRig(m.mesh))&&[...this.extractions.values()].every(e=>withinRig(e.source))&&supportedFaceSlots;
     if(this.motionActive&&this.motionAllowed)this.applyMotion();else if(this.motionActive)this.resetMotion();

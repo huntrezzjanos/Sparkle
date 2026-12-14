@@ -3,7 +3,7 @@ import {mainSourceScene} from './source-scene';
 import {renderRectangleDimensions} from './rectangle-inspector';
 import {renderSceneTags} from './native-scene-tags';
 import {renderCanvasLayout,renderStackLayout,renderFontSize,renderTextAlignment,renderMaxLines} from './native-layout-fields';
-import {sourceLayouts} from './native-layout-tree';
+import {sourceLayouts,earlyScreenParent} from './native-layout-tree';
 import {renderDynamicInsert} from './native-dynamic-text';
 import {projectFonts,stockFonts,type StockFont} from './stock-fonts';
 import {renderLayoutTransforms} from './two-d-transforms';
@@ -84,7 +84,24 @@ function particleFields(host:HTMLElement,data:SourceFields,edit:SourceEdit,legac
     }
   }
   if(legacy){
-    for(const [field,label] of [['innerRadius','Inner radius'],['outerRadius','Outer radius']]){
+    if(data['emitter.emissionType']===2){
+      // The old Plane emitter stores bounds along X and Z. Keep a translated
+      // emission area centered at its existing position when resizing it.
+      for(const [axis,label] of [['X','Width'],['Z','Depth']]){
+        const lo='emitter.minPosition'+axis,hi='emitter.maxPosition'+axis;
+        const a=data[lo],b=data[hi];
+        if(typeof a!=='number'||typeof b!=='number'||a>b)continue;
+        const center=(a+b)/2;
+        scalar(emitter,label,b-a,width=>edit({[lo]:center-width/2,[hi]:center+width/2}),{min:0});
+      }
+      const drag=inspectorSection(host,'Drag',data.isDragActive===true);
+      check(drag,'Damping',data.isDragActive,value=>edit({isDragActive:value}));
+      if(data.isDragActive)for(const [field,label] of [['linearDamping','Linear'],['rotationalDamping','Rotational']]){
+        const key='emitter.'+field;
+        scalar(drag,label,data[key],value=>edit({[key]:value}),{min:0});
+        scalar(drag,label+' variation',data[key+'Delta'],value=>edit({[key+'Delta']:value}),{factor:100,min:0,max:100});
+      }
+    }else for(const [field,label] of [['innerRadius','Inner radius'],['outerRadius','Outer radius']]){
       const key='emitter.'+field;
       scalar(emitter,label,data[key],value=>edit({[key]:value}),{min:0});
     }
@@ -95,11 +112,12 @@ function particleFields(host:HTMLElement,data:SourceFields,edit:SourceEdit,legac
         scalar(particle,label+' '+axis,data[key],value=>edit({[key]:value}));
       }
     }
-    return;
+    if(data['emitter.emissionType']!==2)return;
+  }else{
+    check(emitter,'Warmup',data.isWarmupActive,value=>edit({isWarmupActive:value}));
+    if(data.isWarmupActive)scalar(emitter,'Warmup duration',data['emitter.warmupDuration'],value=>edit({'emitter.warmupDuration':value}),{min:0});
+    check(particle,'Billboarding',data['emitter.billboarding'],value=>edit({'emitter.billboarding':value}));
   }
-  check(emitter,'Warmup',data.isWarmupActive,value=>edit({isWarmupActive:value}));
-  if(data.isWarmupActive)scalar(emitter,'Warmup duration',data['emitter.warmupDuration'],value=>edit({'emitter.warmupDuration':value}),{min:0});
-  check(particle,'Billboarding',data['emitter.billboarding'],value=>edit({'emitter.billboarding':value}));
   const force=inspectorSection(host,'Force',data.isForceActive===true);
   check(force,'Acceleration',data.isForceActive,value=>edit({isForceActive:value}));
   if(data.isForceActive)for(const axis of ['X','Y','Z']){
@@ -107,6 +125,12 @@ function particleFields(host:HTMLElement,data:SourceFields,edit:SourceEdit,legac
   }
 }
 export function renderNativeSceneFields(host:HTMLElement,project:Project,node:SceneNode,data:SourceFields,edit:SourceEdit,pickFont?:(font:StockFont)=>void){
+  const parent=earlyScreenParent(project,node);
+  if(parent){
+    renderRectangleDimensions(host,data,fields(parent),edit);
+    renderLayoutTransforms(host,node,data,edit,true);
+    return;
+  }
   const scope=mainSourceScene(project);
   if(scope?.version!==171&&scope?.version!==181&&sourcePointParticleBinding(project,node,data)){
     particleFields(host,data,edit,true);

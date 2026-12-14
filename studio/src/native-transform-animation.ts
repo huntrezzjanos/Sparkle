@@ -1,5 +1,6 @@
 import {currentPatchProgram} from './current-patch-program';
 import {mirroredProgress} from './animation-progress';
+import {transitionLabels,transitionProgress} from './patch-signals';
 import type {Object3D} from 'three';
 import type {CompatibilityCore,PreviewNode,Project} from './core';
 import {applySourceLocalTransform} from './scene-transform';
@@ -7,7 +8,7 @@ import {applySourceLocalTransform} from './scene-transform';
 type Triple=[number,number,number];
 type Field='position'|'rotation'|'scale';
 type Fields=Record<string,unknown>;
-type Signal={durationSeconds:number;mirrored:boolean;start:Triple;end:Triple;multiplier:number};
+type Signal={durationSeconds:number;mirrored:boolean;start:Triple;end:Triple;multiplier:number;curve?:number};
 type Route=Signal&{node:PreviewNode;targetIdentifier:string;field:Field};
 type Sink={field:Field;target:string;signal?:Signal};
 type Component={type:string;parameters:Fields;inputs:Map<string,{source:string;output:string}>};
@@ -77,13 +78,15 @@ function compiledSinks(raw:unknown):Sink[]{
     if(!shape(animation,'animation',[],['progress','sampler']))return;
     const driver=source(animation,'progress','driver'),sampler=source(animation,'sampler','sampler');
     if(!shape(driver,'timeDriverWithEnabled',['looped','mirrored'],['duration','enabled','reverse','reset'])||
-       !shape(sampler,'sampler',['curve'],['start','end'])||sampler!.parameters.curve!==0)return;
+       !shape(sampler,'sampler',['curve'],['start','end']))return;
+    const curve=sampler!.parameters.curve;
+    if(typeof curve!=='number'||!Number.isInteger(curve)||curve<0||curve>=transitionLabels.length)return;
     if(!['reverse','reset'].every(p=>shape(source(driver,p,'signal'),'triggerStub',[],[])))return;
     const duration=literal(driver,'duration','constantScalarSignal'),enabled=flag(literal(driver,'enabled','constantBoolSignal'));
     const mirrored=flag(driver!.parameters.mirrored),looped=flag(driver!.parameters.looped);
     const start=vector(literal(sampler,'start','constantVec3Signal')),end=vector(literal(sampler,'end','constantVec3Signal'));
     if(!enabled||!looped||mirrored===undefined||!finite(duration)||Math.fround(duration)<=0||!start||!end)return;
-    return {durationSeconds:Math.fround(duration),mirrored,start,end,multiplier};
+    return {durationSeconds:Math.fround(duration),mirrored,start,end,multiplier,curve};
   }
   const routes=Array.from(sinks.values(),({target,field,axes})=>({target,field,signal:trace(field,axes)}));
   for(const route of routes)if(!route.signal)blocked.add(route.target);
@@ -154,7 +157,7 @@ function authoredSinks(program:Fields):Sink[]{
     const loop=upstream(transition);
     if(!loop||loop.modelName!=='template_patch_model'||loop.templateId!=='builtin.group.loopAnimation'||inputs.has(loop)||
        !allowed(loop,[...common,'templateId'])||!allowed(transition,[...common,'templateId','variantInfo']))return;
-    const t=values(transition,{'102':'vec3','103':'vec3'}),l=values(loop,{'102':'double','103':'bool'});
+    const t=values(transition,{'102':'vec3','103':'vec3','104':'int'}),l=values(loop,{'102':'double','103':'bool'});
     if(!t||!l)return;
     // v171's poster omits the zero start of its Vec3 Transition. Only
     // accept this omission with the matching zero Rotation input default.
@@ -162,7 +165,9 @@ function authoredSinks(program:Fields):Sink[]{
     const initial=numeric&&field==='rotation'&&rest?.every(n=>n===0)?rest:undefined;
     const start=t.has('102')?vector(t.get('102')):initial,end=vector(t.get('103')),duration=l.get('102'),mirrored=l.get('103')??false;
     if(!start||!end||!finite(duration)||Math.fround(duration)<=0||typeof mirrored!=='boolean')return;
-    return {durationSeconds:Math.fround(duration),mirrored,start,end,multiplier:field==='rotation'?radians:1};
+    const curve=t.get('104')??0;
+    if(typeof curve!=='number'||!Number.isInteger(curve)||curve<0||curve>=transitionLabels.length)return;
+    return {durationSeconds:Math.fround(duration),mirrored,start,end,curve,multiplier:field==='rotation'?radians:1};
   }
   const found:Sink[]=[],blocked=new Set<string>(),seen=new Set<string>();
   for(const sink of patches.values()){
@@ -240,16 +245,17 @@ function routes(project:Project,legacy?:ReadonlyMap<string,unknown[]>):Route[]{
 }
 
 function sample(route:Route,elapsedMs:number){
-  const progress=Math.fround(mirroredProgress(elapsedMs/1000,route.durationSeconds,true,route.mirrored));
+  const curve=route.curve??0;
+  const progress=Math.fround(transitionProgress(mirroredProgress(elapsedMs/1000,route.durationSeconds,true,route.mirrored),curve));
   const value=route.start.map((a,i)=>{
     const b=route.end[i],v=progress===0?a:progress===1?b:Math.fround(a+(b-a)*progress);
     return Math.fround(v*route.multiplier);
   }) as Triple;
   return {name:route.node.name,previewNodeId:route.node.id,targetIdentifier:route.targetIdentifier,field:route.field,
-    durationSeconds:route.durationSeconds,looped:true,mirrored:route.mirrored,curve:0,start:route.start,end:route.end,progress,value};
+    durationSeconds:route.durationSeconds,looped:true,mirrored:route.mirrored,curve,start:route.start,end:route.end,progress,value};
 }
 
-/** Executes independent, linear local-transform outputs from the saved graph.
+/** Executes independent local-transform outputs from the saved graph.
  * Both renderers use the simulator's absolute time, including paused seeks. */
 export class NativeTransformAnimation {
   private constructor(private readonly routes:Route[]){}

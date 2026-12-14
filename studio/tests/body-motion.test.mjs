@@ -4,6 +4,8 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {createServer} from 'vite';
 import {Group} from 'three';
+import {makeDanceProject} from './fixtures/dance-project.mjs';
+import {unzipSync,strFromU8} from 'fflate';
 
 const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true}});
 after(()=>server.close());
@@ -143,6 +145,139 @@ async function authorMotion(split){
   assert.equal(values(removed).size,4);
 }
 test('a blank project can connect both arms, change dancer and reopen the saved graph',()=>authorMotion());
+
+test('a body project exports moving attachments through all device profiles, independently of the editable copy',async()=>{
+  const {CompatibilityCore}=await server.ssrLoadModule('/src/core.ts');
+  const {bodyPositions}=await server.ssrLoadModule('/src/body-position.ts');
+  const {compiledBodyPositions}=await server.ssrLoadModule('/src/compiled-body.ts');
+  const {landmarkRoutes}=await server.ssrLoadModule('/src/compiled-landmarks.ts');
+  const {compileLandmarks}=await server.ssrLoadModule('/src/landmark-export.ts');
+  const {preferredMotion}=await server.ssrLoadModule('/src/simulation-motion.ts');
+  const {currentPatchProgram}=await server.ssrLoadModule('/src/current-patch-program.ts');
+  const core=await CompatibilityCore.load(await readFile('public/studio-core.wasm'));
+  const base=core.import(await makeDanceProject(server,core),'Free motion.arproj');
+  const edit=fn=>{
+    const vp=structuredClone(currentPatchProgram(base,'main.json'));
+    fn(vp);
+    const edit={document:'main.json',pointer:'',properties_json:JSON.stringify({visual_programming:vp})};
+    return core.import(new TextEncoder().encode(JSON.stringify({...base,edits:[...base.edits,edit]})));
+  };
+  const decode=b=>JSON.parse(strFromU8(b));
+  const transform=p=>new Map(p.preview.nodes.map(n=>{const group=new Group();group.matrix.fromArray(n.local_matrix);return [n.id,group];}));
+  async function check(p,index,leg){
+    const original=core.exportNative(p);
+    const out=await core.compileEffect(p);
+    const files=unzipSync(out.bytes),header=decode(files['export.json']);
+    for(const cap of ['bodyTracking','bodyTracking2DKeyPoints','visualShaders','componentEvaluation','variadicMath'])assert(header.capabilities.includes(cap),cap);
+    const saved=unzipSync(files[header.files.project]);
+    assert.deepEqual(saved[Object.keys(saved).find(n=>n.endsWith('.arproj'))],original.bytes);
+    assert.deepEqual(core.exportNative(p).bytes,original.bytes);
+    const sourceGroups=transform(p),source=bodyPositions(p,core,sourceGroups);
+    assert(source);
+    for(const profile of ['basic','pvr','etc']){
+      const file=header.files[profile],pack=unzipSync(files[file]);
+      const caps=decode(pack['manifest.json']).capabilities;
+      assert.equal(caps.find(r=>r.name==='bodyTracking').config.minVersion,101);
+      assert(caps.some(r=>r.name==='bodyTracking2DKeyPoints'));
+      const rows=decode(pack['main.json']).children.find(n=>n.modelName==='components').children;
+      const ids=landmarkRoutes(rows,{width:390,height:844}).map(r=>r.id);
+      assert.equal(ids.length,2);assert.equal(landmarkRoutes(rows).length,0);
+      const compiled=core.import(files[file],file);
+      assert.equal(preferredMotion(compiled),'body');
+      const groups=transform(compiled);
+      const motion=compiledBodyPositions(compiled,groups);
+      assert.equal(motion?.count,2);
+      const objects=(p,g)=>ids.map(id=>g.get(p.nodes.find(n=>n.identifier===id).id));
+      const originals=objects(p,sourceGroups),actual=objects(compiled,groups);
+      const initial=actual.map(g=>g.matrix.clone());
+      const frames=clips.get(index?'Charleston':'Robot dance').frames;
+      for(const frame of [24,94,-1,24]){
+        const row=frames[frame]??[];
+        source.seek(row,390,844);motion.seek(row,390,844);
+        for(let i=0;i<2;i++){
+          assert.equal(actual[i].visible,row.length>index*24);
+          assert.equal(actual[i].visible,originals[i].visible);
+          if(actual[i].visible){
+            for(let axis=12;axis<15;axis++)assert(Math.abs(actual[i].matrix.elements[axis]-originals[i].matrix.elements[axis])<1e-6);
+          }
+        }
+        if(frame===24){
+          const offset=index*24+(leg?16:4);
+          const expected=(row[offset]/4096-.5)*844*.0006352211768028296;
+          assert(Math.abs(actual[0].matrix.elements[12]-expected)<1e-6);
+        }
+      }
+      motion.reset();assert(actual.every((g,i)=>g.matrix.equals(initial[i])));
+      const swizzle=rows.find(r=>r.type==='builtin.constantStringSignal');
+      swizzle.parameters='{"value":"z"}';
+      assert.equal(landmarkRoutes(rows,{width:1,height:1}).length,1);
+    }
+  }
+  await check(base,0,false);
+  await check(edit(vp=>{
+    for(const q of vp.patches){
+      if(q.templateId==='builtin.bodySelect')q.values=[{port:'2',value:{t:'int',v:1}}];
+      if(q.templateId?.endsWith('Arm2D'))q.templateId=q.templateId.replace('Arm2D','Leg2D');
+    }
+  }),1,true);
+  for(const mutate of [
+    vp=>vp.patches.find(p=>p.templateId==='builtin.bodySelect').values.push({port:'2',value:{t:'int',v:-1}}),
+    vp=>vp.connections.push(vp.connections[0]),
+    vp=>vp.connections[2].fromPort='103',
+    vp=>vp.patches.find(p=>p.templateId==='builtin.group.shaderVectorUnpack').variantInfo=14,
+    vp=>vp.connections[2].fromPatch=vp.connections[2].toPatch
+  ])assert.equal(await compileLandmarks(core,edit(mutate)),undefined);
+});
+test('saved Unpack, arithmetic, Pack and 3D Position drive both sides after a native save and reopen',async()=>{
+  const {CompatibilityCore}=await server.ssrLoadModule('/src/core.ts');
+  const {bodyPositions}=await server.ssrLoadModule('/src/body-position.ts');
+  const {currentPatchProgram}=await server.ssrLoadModule('/src/current-patch-program.ts');
+  const core=await CompatibilityCore.load(await readFile('public/studio-core.wasm'));
+  const project=core.import(await makeDanceProject(server,core),'Untitled.arproj');
+  const vp=currentPatchProgram(project,'main.json');
+  const run=(p)=>{
+    for(const n of p.nodes)n.name='item '+n.id;
+    const groups=new Map(p.preview.nodes.map(n=>{const g=new Group();g.matrix.fromArray(n.local_matrix);return [n.id,g];}));
+    const motion=bodyPositions(p,core,groups);assert.ok(motion);
+    const props=p.preview.nodes.filter(n=>n.model==='sceneObject').map(n=>groups.get(n.id));
+    const sample=i=>{
+      motion.seek(clips.get('Robot dance').frames[i],390,844);
+      return props.map(g=>g.matrix.elements.slice(12,15));
+    };
+    const original=props.map(g=>g.matrix.clone());
+    const a=sample(24),b=sample(94);
+    assert.notDeepEqual(a,b);
+    assert.deepEqual(sample(24),a);
+    motion.seek([],390,844);
+    assert.ok(props.every(v=>!v.visible));
+    assert.deepEqual(sample(94),b);
+    assert.ok(props.every(v=>v.visible));
+    motion.reset();
+    assert.ok(props.every((g,i)=>g.matrix.equals(original[i])));
+    return a;
+  };
+  const before=run(project);
+  // The previous track placed the left wrist above the head at this instant.
+  // Compare to the independent mirrored pose measurement and require that
+  // the marker stays below its elbow across the same short movement.
+  const unit=.0006352211768028296*844;
+  assert.ok(Math.abs(before[0][0]+.06583782)<1e-6);
+  assert.ok(Math.abs(before[1][0]-(2719/4096-.5)*unit)<1e-6);
+  assert.ok(Math.abs(before[1][1]-(.5-1709/4096)*unit)<1e-6);
+  for(const sample of clips.get('Robot dance').frames.slice(22,31)){
+    assert.ok(sample[11]>sample[9]);
+    assert.ok(Math.hypot(sample[10]-sample[8],sample[11]-sample[9])<.16*4096);
+  }
+  const patch=vp.patches.find(p=>p.templateId==='builtin.bodyRightArm2D');
+  const link=vp.connections.find(w=>w.fromPatch===patch.identifier);
+  const graph=vp.graphs[0].identifier;
+  const {connectVariadicMathInput}=await server.ssrLoadModule('/src/variadic-patch-authoring.ts');
+  const edited=connectVariadicMathInput(core,project,'main.json',graph,{...link,fromPort:'101'});
+  const saved=core.exportNative(edited);
+  const after=run(core.import(saved.bytes,'Rewired.arproj'));
+  assert.deepEqual(after[1],before[1]);
+  assert.notDeepEqual(after[0],before[0]);
+});
 if(process.env.SPARKLE_SPLIT_PROJECT)test('add a first graph to an empty v181 companion, keeping the wiring after save',
   ()=>authorMotion(process.env.SPARKLE_SPLIT_PROJECT));
 

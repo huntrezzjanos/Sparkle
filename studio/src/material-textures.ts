@@ -57,7 +57,7 @@ export function sectionReferences(project:Project,owner:Owner,group:Group):Map<s
 }
 
 /** A model belongs to its inline document or the unique root declaring its section. */
-export function sourceSectionOwner(project:Project,node:SceneNode,section:'materials'|'scene'):Owner|undefined{
+export function sourceSectionOwner(project:Project,node:SceneNode,section:Group):Owner|undefined{
   const roots:Owner[]=project.nodes.filter(n=>!n.pointer&&n.model==='document');
   const inline=roots.find(root=>root.document===node.document);
   if(inline)return inline;

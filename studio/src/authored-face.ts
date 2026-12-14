@@ -27,7 +27,7 @@ function children(project:Project,parent:SceneNode):SceneNode[] {
  * Compiled GLB positions already contain import scale; do not apply it again.
  */
 export function authoredFaceTargets(project:Project,faceId:string):AuthoredFaceTarget[] {
-  const legacyWarp=project.versions.length===1&&project.versions[0]===68;
+  const legacyWarp=project.versions.length===1&&[68,74,133].includes(project.versions[0]);
   if(!legacyWarp&&!supportsAuthoredTinsel(project))throw new Error('Authored face targets have not been verified for this project generation.');
   const faces=project.nodes.filter(n=>n.id===faceId&&n.model==='facehigh');
   if(faces.length!==1)throw new Error('Expected one authored face.');

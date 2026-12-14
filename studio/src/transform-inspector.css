@@ -14,6 +14,11 @@
   gap: 4px;
 }
 .scene-axis-values label { min-width: 0; position: relative; }
+.scene-axis-row:has(.transform-patch:not([hidden])) {margin-left:0;grid-template-columns:minmax(65px,33.33%) minmax(0,1fr)}
+.scene-axis-row .transform-patch {display:inline-grid;place-items:center;width:17px;height:20px;background:transparent;border:0;padding:0;color:#bbb;font:14px/1 "Segoe UI",sans-serif;cursor:pointer}
+.scene-axis-row .transform-patch[hidden] {display:none}
+.scene-axis-row .transform-patch[data-created=true],.scene-axis-row .transform-patch:hover {color:#55bbff}
+.scene-axis-row:has(.transform-patch[data-created=true]) {opacity:1}
 .scene-axis-values input {
   box-sizing: border-box;
   display: block;

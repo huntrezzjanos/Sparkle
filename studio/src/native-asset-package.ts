@@ -38,14 +38,13 @@ export function availableAssetPath(project:Project,path:string){
   for(let count=1;set.has(next.toLowerCase())||set.has('internal/'+next.toLowerCase());count++)next=path.slice(0,dot)+' '+count+path.slice(dot);
   return next;
 }
-export function applyAssetPackage(core:CompatibilityCore,project:Project,edits:ProjectEdit[],files:Record<string,Uint8Array>,identifier:string){
-  const scene=mainSourceScene(project);
-  if(!scene)throw Error('Open an editable Spark project first.');
+export function applyAssetPackage(core:CompatibilityCore,project:Project,edits:ProjectEdit[],files:Record<string,Uint8Array>,identifier:string,owner=mainSourceScene(project)?.owner){
+  if(!owner)throw Error('Open an editable Spark project first.');
   let next=core.import(new TextEncoder().encode(JSON.stringify({...project,edits:[...project.edits,...edits]})));
   if(Object.keys(files).length){
     const save=core.exportNative(next),stem=suggestedStem(project.name);
     const members:Record<string,Uint8Array>=save.extension==='arprojpkg'?unzipSync(save.bytes):{[stem+'.arproj']:save.bytes};
-    const root=scene.owner.document.split('!/')[0];
+    const root=owner.document.split('!/')[0];
     const prefix=Object.hasOwn(members,root)?root.slice(0,root.lastIndexOf('/')+1):'';
     const occupied=new Set(Object.keys(members).map(p=>p.toLowerCase()));
     for(const [relative,data] of Object.entries(files)){

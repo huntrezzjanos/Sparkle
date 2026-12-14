@@ -11,15 +11,60 @@ const arm=(side:string)=>({
   1:input('Body','body'),100:output(side+' Shoulder','vec2'),
   101:output(side+' Elbow','vec2'),102:output(side+' Wrist','vec2')
 });
+const leg=(side:string)=>({
+  1:input('Body','body'),100:output(side+' Hip','vec2'),
+  101:output(side+' Knee','vec2'),102:output(side+' Ankle','vec2')
+});
+// Native arm and leg component ports in v181 spark.exe, image offsets
+// 0x164b5b0, 0x141fdc0, 0x164e580 and 0x1422da0. The saved tags start at 100.
+export const jointPorts=new Map<string,string[]>([
+  ['builtin.bodyRightArm2D',['rightShoulder2D','rightElbow2D','rightWrist2D']],
+  ['builtin.bodyLeftArm2D',['leftShoulder2D','leftElbow2D','leftWrist2D']],
+  ['builtin.bodyRightLeg2D',['rightHip2D','rightKnee2D','rightAnkle2D']],
+  ['builtin.bodyLeftLeg2D',['leftHip2D','leftKnee2D','leftAnkle2D']]
+]);
 export const bodyPorts=new Map<string,Record<string,BodyPort>>([
   ['builtin.bodyFinder',{100:output('Bodies','bodies'),101:output('Count','number')}],
   ['builtin.bodySelect',{1:input('Bodies','bodies'),2:input('Index','number'),100:output('Body','body')}],
   ['builtin.bodyRightArm2D',arm('Right')],
-  ['builtin.bodyLeftArm2D',arm('Left')]
+  ['builtin.bodyLeftArm2D',arm('Left')],
+  ['builtin.bodyRightLeg2D',leg('Right')],
+  ['builtin.bodyLeftLeg2D',leg('Left')]
 ]);
 
 const limbs=new Map([['bodyRightArm2D',0],['bodyLeftArm2D',6],['bodyRightLeg2D',12],['bodyLeftLeg2D',18]]);
-export function bodyPoint(points:readonly number[],index:number,op:string,tag:number,width:number,height:number){
+// BodyTrack stores positions in square units. Imported video and camera
+// images use their actual dimensions. Apply the same centered cover crop as
+// cameraImageCrop, leaving off-screen positions unclamped for patch math.
+export function cropBodyPoints(points:readonly number[],sourceWidth:number,sourceHeight:number,width:number,height:number):number[]{
+  if(points.length%24||![sourceWidth,sourceHeight,width,height].every(n=>Number.isFinite(n)&&n>0))return [];
+  const scale=Math.max(width/sourceWidth,height/sourceHeight)/Math.max(width,height);
+  const all=points.map((v,i)=>2048+(v-2048)*(i%2?sourceHeight:sourceWidth)*scale);
+  if(all.length<48)return all;
+  // An off-screen bystander must not become Body 0 ahead of the subject.
+  // Keep remaining people available to explicitly indexed patches.
+  const groups=[[],[]] as number[][];
+  const dx=2048*width/Math.max(width,height),dy=2048*height/Math.max(width,height);
+  for(let i=0;i<all.length;i+=24){
+    const row=all.slice(i,i+24);
+    const visible=[0,6,12,18].some(j=>Math.abs(row[j]-2048)<=dx&&Math.abs(row[j+1]-2048)<=dy);
+    groups[visible?0:1].push(...row);
+  }
+  return groups[0].concat(groups[1]);
+}
+
+// The simulator uses a focal-plane span of one design long edge for an
+// uncalibrated body scene. The camera crop already scales that span. Using
+// the average raw pixel dimension would magnify a 4:3 input by 7/6.
+export function bodyFocalLength(w:number,h:number,width:number,height:number){
+  return Math.max(width,height)/Math.max(width/w,height/h);
+}
+
+export function swapBodySides(points:readonly number[]){
+  if(points.length%24)return [];
+  return points.map((_,i)=>points[i%12<6?i+6:i-6]);
+}
+export function bodyPoint(points:ArrayLike<number>,index:number,op:string,tag:number,width:number,height:number){
   const offset=index*24+(limbs.get(op)??NaN)+(tag-100)*2;
   if(!Number.isInteger(index)||index<0||!Number.isInteger(offset)||![100,101,102].includes(tag)||offset+1>=points.length)return;
   const span=Math.max(width,height);
@@ -74,10 +119,9 @@ function probes(project:Project,document:string,graph:string){
   return rows;
 }
 
-export function bodyReadouts(project:Project,graphKey:string,points:readonly number[],width:number,height:number){
-  const values=new Map<string,number[]>();
+function bindingsFor(project:Project,graphKey:string){
   const marker='#/visual_programming@',i=graphKey.lastIndexOf(marker);
-  if(i<0)return values;
+  if(i<0)return [];
   let byGraph=cache.get(project);
   if(!byGraph){byGraph=new Map();cache.set(project,byGraph);}
   let bindings=byGraph.get(graphKey);
@@ -85,9 +129,16 @@ export function bodyReadouts(project:Project,graphKey:string,points:readonly num
     bindings=probes(project,graphKey.slice(0,i),graphKey.slice(i+marker.length));
     byGraph.set(graphKey,bindings);
   }
-  for(const {key,op,index,tag} of bindings){
+  return bindings;
+}
+export function bodyWidths(project:Project,graphKey:string){
+  return new Map(bindingsFor(project,graphKey).map(({key,op})=>[key,op==='builtin.bodyFinder'?1:2]));
+}
+export function bodyReadouts(project:Project,graphKey:string,points:readonly number[],width:number,height:number){
+  const values=new Map<string,number[]>();
+  for(const {key,op,index,tag} of bindingsFor(project,graphKey)){
     const v=op==='builtin.bodyFinder'?[points.length/24]:bodyPoint(points,index,op.slice(8),tag,width,height);
-    if(v)values.set(key,v);
+    if(v?.every(Number.isFinite))values.set(key,v);
   }
   return values;
 }

@@ -57,6 +57,12 @@ export function installStudioConsole(setPatchOpen:(open:boolean)=>void){
       <div class="console-messages" role="log" aria-label="Console messages" aria-live="off" tabindex="0"></div>
     </section>`;
   parent.insertBefore(dock,patch);dock.append(patch);
+  // Keep transient import messages out of the Patch Editor and Console,
+  // including after a dock resize. The folder and dismiss actions stay usable.
+  const status=document.getElementById('studio-status');
+  if(status)new ResizeObserver(()=>{
+    status.style.bottom=(dock.hidden?25:25+Math.max(0,innerHeight-dock.getBoundingClientRect().top))+'px';
+  }).observe(dock);
   const panel=dock.querySelector<HTMLElement>('#studio-console')!;
   const output=panel.querySelector<HTMLElement>('.console-messages')!;
   const tabs=Array.from(dock.querySelectorAll<HTMLElement>('[data-panel-tab]'));

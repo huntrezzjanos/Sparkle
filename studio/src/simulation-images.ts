@@ -1,6 +1,7 @@
 import type {MirrorFrame} from './mirror-tracker';
 import {recordingTrackers} from './simulation-tracker';
 import type {VideoPreview,VideoPreviewFrame} from './studio-video-preview';
+import {createLiveBody} from './live-body';
 import type {CameraSide} from './source-camera-visibility';
 
 const photos=import.meta.glob<string>('./artwork/simulation/pc-*.webp',{eager:true,query:'?url',import:'default'});
@@ -29,6 +30,13 @@ export class ImagePreview {
   private tracker?:ReturnType<typeof recordingTrackers.acquire>;
   private fit?:Promise<MirrorFrame['mesh']>;
   private mesh:MirrorFrame['mesh']=null;
+  private pose?:ReturnType<typeof createLiveBody>;
+  private poseFit?:Promise<number[]>;
+  private points?:number[];
+  private handDetector?:ReturnType<typeof createLiveBody>;
+  private handFit?:Promise<number[]>;
+  private centers?:number[];
+  private discontinuity=true;
   private disposed=false;
   private generation=0;
   private playing=true;
@@ -65,7 +73,8 @@ export class ImagePreview {
     }finally{tracker.close();}
   }
   private draw(){
-    const frame:VideoPreviewFrame={image:this.canvas,mesh:this.mesh,seconds:this.frame/fps,clock:'position'};
+    const frame:VideoPreviewFrame={image:this.canvas,mesh:this.mesh,body:this.points,hands:this.centers,discontinuity:this.discontinuity,seconds:this.frame/fps,clock:'position'};
+    this.discontinuity=false;
     this.present(frame);this.changed(true,this.playing,frame.seconds,seconds);
   }
   private tick=(time:number)=>{
@@ -93,6 +102,22 @@ export class ImagePreview {
       if(this.disposed||revision!==this.generation)return;
       this.mesh=this.needs().face?await (this.fit??=this.track()):null;
       if(this.disposed||revision!==this.generation)return;
+      if(this.needs().body){
+        if(!this.poseFit){
+          const detector=this.pose=createLiveBody();
+          this.poseFit=detector.detect(this.canvas,0,true).finally(()=>detector.close());
+        }
+        this.points=await this.poseFit;
+      }else this.points=undefined;
+      if(this.disposed||revision!==this.generation)return;
+      if(this.needs().hands){
+        if(!this.handFit){
+          const detector=this.handDetector=createLiveBody('hands');
+          this.handFit=detector.detect(this.canvas,0,true).finally(()=>detector.close());
+        }
+        this.centers=await this.handFit;
+      }else this.centers=undefined;
+      if(this.disposed||revision!==this.generation)return;
       this.attached=true;this.resume();
     }catch(error){if(!this.disposed&&revision===this.generation)throw error;}
   }
@@ -104,11 +129,12 @@ export class ImagePreview {
   seek(time:number){
     if(!this.attached||!Number.isFinite(time))return;
     this.playing=false;
+    this.discontinuity=true;
     this.frame=Math.max(0,Math.min(imageTimeline.length-1,Math.floor(time*fps)));
     this.resume();
   }
   dispose(){
-    this.disposed=true;this.suspend();this.tracker?.close();
+    this.disposed=true;this.suspend();this.tracker?.close();this.pose?.close();this.handDetector?.close();
     if(this.url)URL.revokeObjectURL(this.url);
     this.image.removeAttribute('src');
   }

@@ -69,13 +69,14 @@ export function initialRecordedSide(project:Project):CameraSide{
   if(!scene||![171,181].includes(scene.version))return 'front';
   if(scene.manifest&&JSON.parse(scene.manifest.properties_json).effectUsesCameraControl)return 'front';
   const gates=sourceCameraRestrictions(project);
-  const trackers=project.nodes.filter(n=>n.parent===scene.scene.id&&
-    (n.model==='plane_tracker_model'||n.model==='moving_target_tracker_model'));
+  const trackers=project.nodes.filter(n=>
+    (n.parent===scene.scene.id&&(n.model==='plane_tracker_model'||n.model==='moving_target_tracker_model'))||
+    (n.parent===scene.focus.id&&n.model==='handtracker'));
   if(trackers.length!==1)return 'front';
   const tracker=trackers[0],gate=gates.get(tracker.id);
   if(!gate?.visibleInPreview||gate.mask!==1)return 'front';
-  if(tracker.model==='plane_tracker_model'?!recordedPlane(project):
-    JSON.parse(tracker.properties_json).isStaticTarget!==true)return 'front';
+  if(tracker.model==='plane_tracker_model'&&!recordedPlane(project))return 'front';
+  if(tracker.model==='moving_target_tracker_model'&&JSON.parse(tracker.properties_json).isStaticTarget!==true)return 'front';
   const infrastructure=new Set(['device','camera','focalDistance','sceneObject','microphone_model',
     'ambient_light_source_model','directional_light_source_model','point_light_source_model','spot_light_source_model']);
   const preview=new Set(project.preview.nodes.map(n=>n.id));

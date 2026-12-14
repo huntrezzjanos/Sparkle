@@ -136,6 +136,7 @@ const unaryFunctions: Record<string,(v:number)=>number> = {
 
 export class TransformInspector {
   private binding?: TransformBinding;
+  private patchButtons=new Map<Group,HTMLButtonElement>();
   private controls: {group: Group; axis: Axis; input: HTMLInputElement; expression?: {node: string; value: string; text: string}}[] = [];
 
   constructor(private host: HTMLElement, private apply: (nodeId: string, fields: Fields) => void) {
@@ -147,6 +148,10 @@ export class TransformInspector {
       row.setAttribute('role', 'group');
       row.setAttribute('aria-label', caption.textContent);
       row.append(caption);
+      const arrow=document.createElement('button');
+      arrow.className='transform-patch';arrow.type='button';arrow.textContent='→';arrow.hidden=true;
+      this.patchButtons.set(group,arrow);
+      caption.prepend(arrow);
       const vector = document.createElement('div');
       vector.className = 'scene-axis-values';
       for (const axis of axes) {
@@ -219,10 +224,18 @@ export class TransformInspector {
     }
   }
 
-  update(binding: TransformBinding | undefined) {
+  update(binding: TransformBinding | undefined,options?:ReadonlyMap<Group,{node?:SceneNode;wired:boolean}>,activate?:(group:Group)=>void) {
     this.binding = binding;
     this.host.hidden = !binding||binding.layoutObject;
     if (!binding||binding.layoutObject) return;
+    for(const [group,button] of this.patchButtons){
+      const entry=options?.get(group);
+      button.hidden=!entry;button.dataset.created=String(!!entry?.node);
+      button.title=(entry?.node?'Show ':'Create ')+group+' patch';
+      button.setAttribute('aria-label',button.title);
+      if(entry?.wired)button.title+=' · Controlled by the Patch Editor';
+      button.onclick=()=>activate?.(group);
+    }
     for (const control of this.controls) {
       const {group, axis, input} = control;
       const current = format(toDisplay(binding.value(group, axis), group));
@@ -230,7 +243,10 @@ export class TransformInspector {
       input.value = current;
       input.setAttribute('aria-valuenow', current);
       input.setAttribute('aria-valuetext', group === 'rotation' ? current + ' degrees' : current);
-      input.disabled = binding.cameraCanvas || group === 'scale' && ['point_light_source_model','pointLightSource'].includes(binding.model);
+      if(options?.get(group)?.wired)input.title='Connected to a patch. Use the arrow to show it in the Patch Editor.';
+      else if(group==='rotation')input.title='Rotation in degrees';
+      else input.removeAttribute('title');
+      input.disabled = !!options?.get(group)?.wired || binding.cameraCanvas || group === 'scale' && ['point_light_source_model','pointLightSource'].includes(binding.model);
     }
   }
 }

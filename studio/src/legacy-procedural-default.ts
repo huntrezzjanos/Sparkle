@@ -6,6 +6,7 @@ import {sparkDefaultSurfaceGLSL} from './default-surface-shader';
 import {sparkLightInputsGLSL} from './light-inputs-shader.mjs';
 import {decodeLightUniforms} from './light-uniform-bindings';
 import {sourceBlendOptions} from './material-blend';
+import {authoredPointRange} from './point-light-range';
 
 /** Research adapter for an authored procedural diffuseTextureSlot on a legacy
  * defaultMaterial. The caller supplies explicit shader/color context and current
@@ -55,7 +56,7 @@ export function legacyProceduralDefault(project:Project,source:PreviewMaterial,c
   if(fields.castShadow===true||(fields.tags?.length??0)>0)throw Error('Legacy shadow/tagged lighting is not admitted');
   const common={color_argb:color(fields.color,'light color'),intensity:number(fields.intensity,'light intensity')};
   const attenuation=n.model==='point_light_source_model'?
-   [number(fields.attenuationConstant,'constant'),number(fields.attenuationLinear,'linear'),number(fields.attenuationQuadratic,'quadratic')]:undefined;
+   [number(fields.attenuationConstant,'constant'),number(fields.attenuationLinear,'linear'),authoredPointRange(project,fields)??number(fields.attenuationQuadratic,'quadratic')]:undefined;
   return {id:n.id,model:n.model,common,attenuation};
  });
  const lights={classicLights:{value:Array.from({length:4},()=>new THREE.Matrix4())},

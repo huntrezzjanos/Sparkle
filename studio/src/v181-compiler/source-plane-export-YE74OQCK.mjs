@@ -98,7 +98,7 @@ function preparePlaneExport(source) {
       if (typeof id !== "string") return;
       if(version===171 && (model==="composition_model"||model==="rectangle_model")){
         if(layouts.has(id))throw Error("Duplicate native canvas or rectangle identifier.");
-        layouts.set(id,canvasLayoutRecord(getNodeValue(node),parent&&{modelName:read(parent,"modelName"),width:read(parent,"width"),height:read(parent,"height")}));
+        layouts.set(id,canvasLayoutRecord(getNodeValue(node),parent&&{modelName:read(parent,"modelName"),width:read(parent,"width"),height:read(parent,"height")},changes));
         changes.modelName="sceneObject";eligiblePlane=true;
       }
       if (model === "facehigh" && version !== 181) eligiblePlane = true;

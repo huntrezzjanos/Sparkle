@@ -3,3 +3,4 @@ export function writeSparkProject(files:Record<string,Uint8Array>,modified:Map<s
 export function writeIdenticalEffectProfiles(header:{files:{basic:string;pvr:string;etc:string;project:string}},editable:Uint8Array,members:Record<string,Uint8Array>,timestamp:number):Uint8Array<ArrayBuffer>;
 export function writeEffectProfiles(header:{files:{basic:string;pvr:string;etc:string;project:string}},editable:Uint8Array,profiles:Record<'basic'|'etc'|'pvr',Record<string,Uint8Array>>,timestamp:number):Uint8Array<ArrayBuffer>;
 export function omitProjectFiles(project:Uint8Array,names:ReadonlySet<string>):Uint8Array<ArrayBuffer>;
+export function packRecoveredMembers(files:Record<string,Uint8Array>,compressed:boolean,timestamp:number):Uint8Array<ArrayBuffer>;

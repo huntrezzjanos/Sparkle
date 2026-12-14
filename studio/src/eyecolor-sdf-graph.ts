@@ -48,6 +48,28 @@ function asVec2(v: unknown): [number, number] {
   if (typeof v === 'number') return [v, v];
   return [0, 0];
 }
+const mathOperators = new Map<string, (left:number, right:number)=>number>([
+  ['builtin.variadicMathAdd', (a,b) => a+b],
+  ['builtin.variadicMathSub', (a,b) => a-b],
+  ['builtin.variadicMathMul', (a,b) => a*b],
+  ['builtin.variadicMathDiv', (a,b) => a/b],
+  ['builtin.variadicMathMin', Math.min],
+  ['builtin.variadicMathMax', Math.max],
+]);
+
+function combineNumeric(left:unknown, right:unknown, op:(a:number,b:number)=>number): number | number[] | undefined {
+  if (typeof left === 'number' && typeof right === 'number') {
+    const result = op(left,right);
+    return Number.isFinite(result) ? result : undefined;
+  }
+  const a = Array.isArray(left) ? left : undefined, b = Array.isArray(right) ? right : undefined;
+  const vector = a ?? b;
+  if (!vector || vector.length < 2 || vector.length > 4 || (a && b && a.length !== b.length)) return;
+  if (!(a ? a.every(Number.isFinite) : Number.isFinite(left)) || !(b ? b.every(Number.isFinite) : Number.isFinite(right))) return;
+  const result = vector.map((_,i) => op(a ? a[i] : left as number, b ? b[i] : right as number));
+  return result.every(Number.isFinite) ? result : undefined;
+}
+
 function mixV(a: unknown, b: unknown, t: unknown): [number, number, number, number] {
   const A = asVec4(a),
     B = asVec4(b),
@@ -83,9 +105,32 @@ export function bakeEyeColorSdfDiffuse(compiled: Json, size = 128, options:EyeGr
     (options.materialId===undefined||(parseMaybe(c.parameters) as Record<string,unknown>|null)?.materialId===options.materialId));
   if (slots.length!==1) return undefined;
   const slot=slots[0];
+  const diffuseInputs = Array.isArray(slot.inputs) ? slot.inputs.filter(port =>
+    port && typeof port === 'object' && !Array.isArray(port) && port.name === 'in0') : [];
+  const diffuseInput = diffuseInputs[0];
+  if (diffuseInputs.length !== 1 || !diffuseInput || typeof diffuseInput !== 'object'
+      || Array.isArray(diffuseInput) || !diffuseInput.connection) return undefined;
 
   const unsupported = new Set<string>();
-  const cache = new Map<string, unknown>();
+  type Component = Record<string, Json>;
+  type UV = [number, number];
+  const sampled = new Map<UV, Map<Component, unknown>>();
+  const uniformValues = new Map<Component, unknown>();
+  let sampledEntries = 0;
+  // Parameters are fixed across the whole image. Decode each JSON record once.
+  const parameters=new Map(components.map(c=>[c,(parseMaybe(c.parameters) as Record<string,unknown>)||{}]));
+  const connections = new Map<Component, Map<string, EyeGraphConnection>>();
+  for (const component of components) {
+    const inputs = new Map<string, EyeGraphConnection>();
+    for (const port of Array.isArray(component.inputs) ? component.inputs : []) {
+      if (!port || typeof port !== 'object' || Array.isArray(port) || typeof port.name !== 'string') continue;
+      const edge = port.connection;
+      if (!edge || typeof edge !== 'object' || Array.isArray(edge) || typeof edge.componentIdentifier !== 'string') continue;
+      if (inputs.has(port.name)) continue;
+      inputs.set(port.name,{componentIdentifier:edge.componentIdentifier,portName:String(edge.portName ?? '')});
+    }
+    connections.set(component, inputs);
+  }
 
   const resolveRef = (fromId: string | undefined) => {
     if (!fromId) return null;
@@ -100,6 +145,22 @@ export function bakeEyeColorSdfDiffuse(compiled: Json, size = 128, options:EyeGr
     if (obj.value !== undefined) return obj.value;
     return undefined;
   };
+
+  // Only SDF geometry samples UV. Trace the remaining inputs once so artist
+  // controls, color mixes and other spatially constant branches run once per bake.
+  const uniform = new Map<Component, boolean>();
+  function isUniform(node: Component | null): boolean {
+    if (!node || node.modelName !== 'component') return true;
+    if (uniform.has(node)) return uniform.get(node)!;
+    uniform.set(node, false); // a cycle cannot be folded
+    if (String(node.type).startsWith('builtin.shaders.sdf')) return false;
+    const alias = options.blockOutputs?.get(String(node.identifier));
+    const edges = node.type === 'builtin.blockOutputOutside' && alias
+      ? [alias] : connections.get(node)!.values();
+    for (const edge of edges) if (!isUniform(resolveRef(edge.componentIdentifier))) return false;
+    uniform.set(node, true);
+    return true;
+  }
 
   const evalRef = (
     fromId: string | undefined,
@@ -125,21 +186,12 @@ export function bakeEyeColorSdfDiffuse(compiled: Json, size = 128, options:EyeGr
     uv: [number, number],
     seen: Set<string>,
   ) => {
-    const inputs = Array.isArray(comp.inputs) ? comp.inputs : [];
-    const port = inputs.find(
-      (p) => p && typeof p === 'object' && !Array.isArray(p) && (p as Record<string, Json>).name === portName,
-    ) as Record<string, Json> | undefined;
-    const conn =
-      port?.connection && typeof port.connection === 'object' && !Array.isArray(port.connection)
-        ? (port.connection as Record<string, Json>)
-        : undefined;
-    if (!conn) return undefined;
-    return evalRef(
-      typeof conn.componentIdentifier === 'string' ? conn.componentIdentifier : undefined,
-      typeof conn.portName === 'string' ? conn.portName : undefined,
-      uv,
-      seen,
-    );
+    const edge = connections.get(comp)?.get(portName);
+    if (!edge) {
+      unsupported.add('missing-input:' + comp.identifier + ':' + portName);
+      return undefined;
+    }
+    return evalRef(edge.componentIdentifier, edge.portName, uv, seen);
   };
 
   const evalComponent = (
@@ -149,16 +201,22 @@ export function bakeEyeColorSdfDiffuse(compiled: Json, size = 128, options:EyeGr
     seen: Set<string>,
   ): unknown => {
     const id = String(comp.identifier);
-    const key = id + '|' + (portName || '') + '|' + uv[0].toFixed(4) + '|' + uv[1].toFixed(4);
-    if (cache.has(key)) return cache.get(key);
+    // The supported components each implement a single output. Sharing a UV
+    // tuple means the whole branch is evaluated at the same sample position.
+    let cache = isUniform(comp) ? uniformValues : sampled.get(uv);
+    if (!cache) {
+      cache = new Map();
+      sampled.set(uv, cache);
+    }
+    if (cache.has(comp)) return cache.get(comp);
     if (seen.has(id)) {
       unsupported.add('cycle:' + id);
       return 0;
     }
-    const next = new Set(seen);
+    const next = seen;
     next.add(id);
     const type = String(comp.type || '');
-    const params = (parseMaybe(comp.parameters) as Record<string, unknown>) || {};
+    const params = parameters.get(comp)!;
     let out: unknown = 0;
 
     if(type==='builtin.blockOutputOutside'){
@@ -175,26 +233,22 @@ export function bakeEyeColorSdfDiffuse(compiled: Json, size = 128, options:EyeGr
     } else if (type === 'builtin.blockInputInside') {
       out = params.value;
       if (params.type === 'Boolean') out = params.value === true || params.value === 'true';
-    } else if (type === 'builtin.variadicMathMul') {
-      const a = inputVal(comp, 'value1', uv, next);
-      const b = inputVal(comp, 'value2', uv, next);
-      if (Array.isArray(a) || Array.isArray(b)) {
-        const A = asVec4(a),
-          B = asVec4(b);
-        if (typeof a === 'number') out = B.map((x) => x * a);
-        else if (typeof b === 'number') out = A.map((x) => x * b);
-        else out = A.map((x, i) => x * B[i]);
-      } else out = asNum(a) * asNum(b);
-    } else if (type === 'builtin.variadicMathAdd') {
-      const a = inputVal(comp, 'value1', uv, next);
-      const b = inputVal(comp, 'value2', uv, next);
-      if (Array.isArray(a) || Array.isArray(b)) {
-        const A = asVec2(a),
-          B = asVec2(b);
-        out = [A[0] + B[0], A[1] + B[1]];
-      } else out = asNum(a) + asNum(b);
-    } else if (type === 'builtin.variadicMathDiv') {
-      out = asNum(inputVal(comp, 'value1', uv, next)) / (asNum(inputVal(comp, 'value2', uv, next)) || 1e-12);
+    } else if (mathOperators.has(type)) {
+      const op = mathOperators.get(type)!;
+      const ports = connections.get(comp)!;
+      const count = params.inputsCount ?? ports.size;
+      if (typeof count !== 'number' || count < 2 || !Number.isInteger(count) || count !== ports.size) {
+        unsupported.add('invalid-input-count:' + id);
+      } else {
+        out = inputVal(comp,'value1',uv,next);
+        for (let i=2; i<=count; i++) {
+          out = combineNumeric(out,inputVal(comp,'value'+i,uv,next),op);
+          if (out === undefined) {
+            unsupported.add('invalid-operands:' + id);
+            break;
+          }
+        }
+      }
     } else if (type === 'builtin.mathMix') {
       out = mixV(inputVal(comp, 'left', uv, next), inputVal(comp, 'right', uv, next), inputVal(comp, 'third', uv, next));
     } else if (type === 'builtin.mathSmoothStep') {
@@ -228,22 +282,7 @@ export function bakeEyeColorSdfDiffuse(compiled: Json, size = 128, options:EyeGr
       const pivot = asVec2(inputVal(comp, 'in1', uv, next));
       const angle = (asNum(inputVal(comp, 'in2', uv, next)) * Math.PI) / 180;
       const [rx, ry] = sdfRotateAround(uv[0], uv[1], pivot[0], pivot[1], -angle);
-      const inputs = Array.isArray(comp.inputs) ? comp.inputs : [];
-      const childPort = inputs.find(
-        (p) => p && typeof p === 'object' && !Array.isArray(p) && (p as Record<string, Json>).name === 'in0',
-      ) as Record<string, Json> | undefined;
-      const conn =
-        childPort?.connection && typeof childPort.connection === 'object' && !Array.isArray(childPort.connection)
-          ? (childPort.connection as Record<string, Json>)
-          : undefined;
-      out = conn
-        ? evalRef(
-            typeof conn.componentIdentifier === 'string' ? conn.componentIdentifier : undefined,
-            typeof conn.portName === 'string' ? conn.portName : undefined,
-            [rx, ry],
-            next,
-          )
-        : 0;
+      out = inputVal(comp, 'in0', [rx, ry], next);
     } else if (type === 'builtin.shaders.sdfScale') {
       const pivot = asVec2(inputVal(comp, 'in1', uv, next));
       const scale = asVec2(inputVal(comp, 'in2', uv, next));
@@ -253,31 +292,20 @@ export function bakeEyeColorSdfDiffuse(compiled: Json, size = 128, options:EyeGr
         (uv[0] - pivot[0]) / sx + pivot[0],
         (uv[1] - pivot[1]) / sy + pivot[1],
       ];
-      const inputs = Array.isArray(comp.inputs) ? comp.inputs : [];
-      const childPort = inputs.find(
-        (p) => p && typeof p === 'object' && !Array.isArray(p) && (p as Record<string, Json>).name === 'in0',
-      ) as Record<string, Json> | undefined;
-      const conn =
-        childPort?.connection && typeof childPort.connection === 'object' && !Array.isArray(childPort.connection)
-          ? (childPort.connection as Record<string, Json>)
-          : undefined;
-      const d = conn
-        ? evalRef(
-            typeof conn.componentIdentifier === 'string' ? conn.componentIdentifier : undefined,
-            typeof conn.portName === 'string' ? conn.portName : undefined,
-            suv,
-            next,
-          )
-        : 0;
+      const d = inputVal(comp, 'in0', suv, next);
       out = asNum(d) * Math.min(Math.abs(sx), Math.abs(sy));
-      if (Math.abs(sx - 1) > 1e-6 || Math.abs(sy - 1) > 1e-6) unsupported.add('sdfScale-nonunit-IQ');
+      // Uniform resizing multiplies all signed distances by the same factor.
+      // Anisotropic scaling needs the local surface normal for exact distances.
+      if (!scale[0] || !scale[1] || Math.abs(Math.abs(sx)-Math.abs(sy))>1e-6) unsupported.add('sdfScale-nonuniform');
     } else if (type === 'builtin.shaders.diffuseTextureSlot') {
       out = inputVal(comp, 'in0', uv, next);
     } else {
       unsupported.add(type);
       out = 0;
     }
-    cache.set(key, out);
+    seen.delete(id);
+    cache.set(comp, out);
+    if (cache !== uniformValues) sampledEntries++;
     return out;
   };
 
@@ -289,9 +317,10 @@ export function bakeEyeColorSdfDiffuse(compiled: Json, size = 128, options:EyeGr
       const v = (y + 0.5) / size;
       // Graph evaluation is pure for each texel. Keep reuse within its DAG,
       // without retaining every intermediate from the entire texture on mobile.
-      cache.clear();
+      sampled.clear();
+      sampledEntries = 0;
       const col = asVec4(evalComponent(slot, 'in0', [u, v], new Set()));
-      peakMemoEntries=Math.max(peakMemoEntries,cache.size);
+      peakMemoEntries=Math.max(peakMemoEntries,uniformValues.size + sampledEntries);
       const i = (y * size + x) * 4;
       rgba[i] = Math.max(0, Math.min(255, Math.round(col[0] * 255)));
       rgba[i + 1] = Math.max(0, Math.min(255, Math.round(col[1] * 255)));

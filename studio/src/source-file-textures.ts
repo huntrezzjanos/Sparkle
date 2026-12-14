@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {applyImageSampler} from './file-texture-sampler';
 import type {CompatibilityCore,PackageAsset,Project} from './core';
 import {assetBytes} from './compiled-values';
 import {premultiplyRgba8} from './compiled-image-textures';
@@ -154,10 +155,7 @@ export async function loadSourceFileTextures(project:Project,core:CompatibilityC
       if(!asset)continue;
       texture=await textureFromAsset(id,locator,asset);
       if(record.colorEncoding===0||record.colorEncoding==='linear')texture.colorSpace=THREE.LinearSRGBColorSpace;
-      if(baseLevelBilinear(record)){
-        texture.minFilter=THREE.LinearFilter;
-        texture.generateMipmaps=false;
-      }
+      applyImageSampler(texture,record.filter,record.uWrapMode,record.vWrapMode);
       recovered.set(id,texture);
     }
     result.set(material.source_node_id,texture);
@@ -281,11 +279,9 @@ export async function loadSourceFileTextures(project:Project,core:CompatibilityC
     if(node){
       const sampler=JSON.parse(node.properties_json);
       if(sampler.colorEncoding===0||sampler.colorEncoding==='linear')texture.colorSpace=THREE.LinearSRGBColorSpace;
-      if(baseLevelBilinear(sampler)){
-        texture.minFilter=THREE.LinearFilter;
-        texture.generateMipmaps=false;
-      }
-      if(unlit.has(id)&&/\.png$/i.test(locator)&&linearClampSampler(sampler)&&
+      const hasSampler=applyImageSampler(texture,sampler.filter,sampler.uWrapMode,sampler.vWrapMode);
+      if(unlit.has(id)&&/\.png$/i.test(locator)&&hasSampler&&[0,'linear'].includes(sampler.colorEncoding)&&
+          [0,'none'].includes(sampler.coordMapping)&&!sampler.hasOfflineMipmaps&&
           (sampler.alphaPremultiplicationMode===2||sampler.alphaPremultiplicationMode==='should_premultiply')){
         const decoded=core.png(assetBytes(asset.data_hex));
         if(decoded.source_sha256!==asset.sha256)throw Error('PNG bytes differ from the saved asset.');
@@ -295,7 +291,8 @@ export async function loadSourceFileTextures(project:Project,core:CompatibilityC
         if(translucent){
           premultiplyRgba8(rgba);
           const map=new THREE.DataTexture(rgba,decoded.width,decoded.height,THREE.RGBAFormat);
-          map.minFilter=map.magFilter=THREE.LinearFilter;map.generateMipmaps=false;map.flipY=false;
+          applyImageSampler(map,sampler.filter,sampler.uWrapMode,sampler.vWrapMode);
+          map.flipY=false;
           map.unpackAlignment=1;map.colorSpace=THREE.NoColorSpace;map.needsUpdate=true;
           map.userData.sparkDiffuseMode=core.textureColor({studio_version:181,encoding:0,premultiplied:1}).mode;
           result.set(sourceAlphaSlot(id),map);
@@ -490,7 +487,7 @@ export async function loadSourceTextureSequences(project:Project,core:Compatibil
         }
         const texture=new THREE.Texture(images[0]);texture.flipY=false;
         texture.colorSpace=sampler.colorEncoding===0||sampler.colorEncoding==='linear'?THREE.LinearSRGBColorSpace:THREE.SRGBColorSpace;
-        if(baseLevelBilinear(sampler)){texture.minFilter=THREE.LinearFilter;texture.generateMipmaps=false;}
+        applyImageSampler(texture,sampler.filter,sampler.uWrapMode,sampler.vWrapMode);
         texture.needsUpdate=true;textures.set(id,texture);textures.set(owner.id,texture);
         runs.push({images,texture,fps:Number(props.frameRate)||25,loop:props.loop!==false,start:props.randomizeStartFrame?Math.floor(Math.random()*images.length):0,index:0});
       }catch(error){images.forEach(i=>i.close());issues.push(sequence.name+': '+(error instanceof Error?error.message:String(error)));}

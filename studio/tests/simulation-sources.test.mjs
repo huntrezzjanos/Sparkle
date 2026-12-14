@@ -2,6 +2,8 @@ import {test,after} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
+import {strToU8,strFromU8,zipSync,unzipSync} from 'fflate';
+import {makeDanceProject} from './fixtures/dance-project.mjs';
 import {createServer} from 'vite';
 
 const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true}});
@@ -78,4 +80,48 @@ test('new hand tracker selects motion and takes a child without moving its saved
     assert.deepEqual(node.transform.position,[0,0,0]);
     assert.deepEqual(b.project.preview.nodes.find(n=>n.id===a.select).transform.position,[0,0,0]);
   }
+});
+
+
+test('device manifest selects tracking footage even when the producer lives outside the main scene',async()=>{
+  const json=value=>strToU8(JSON.stringify(value));
+  const source=core.import(await makeDanceProject(server,core),'Dance.arproj');
+  const output=await core.compileEffect(source);
+  const archive=unzipSync(output.bytes);
+  const profile=unzipSync(archive[JSON.parse(strFromU8(archive['export.json'])).files.basic]);
+  const main=JSON.parse(strFromU8(profile['main.json']));
+  main.children.find(n=>n.modelName==='components').children=[];
+  for(const [capabilities,expected] of [
+    [[{name:'handTracker',config:{maxHands:2}}],'hand'],
+    [[{name:'bodyTracking',config:{minVersion:101}}],'body'],
+    [[{name:'bodyTracking2DKeyPoints'},{name:'handTracker'}],'body'],
+    [[{name:'instruction',config:{findBody:{frontCameraEnabled:true}}}],undefined],
+  ]){
+    const device=core.import(zipSync({'main.json':json(main),'manifest.json':json({version:1,capabilities})}),'effect.arfx');
+    assert.equal(device.preview.compiled_document,'main.json');
+    assert.equal(preferredMotion(device,core),expected);
+  }
+});
+
+test('an older host can select a recording without meeting the newer scene authoring requirements',()=>{
+  const original=JSON.parse(base.source_documents[mainSourceScene(base).owner.document].original_json);
+  original.version.prod=153;
+  const manifest=original.children.find(node=>node.modelName==='manifest');
+  manifest.effectUsesHandTracker=true;
+  const old=core.import(strToU8(JSON.stringify(original)),'custom.arproj');
+  assert.equal(mainSourceScene(old),undefined);
+  assert.equal(preferredMotion(old,core),'hand');
+});
+
+test('a rear-only hand attachment opens with hand footage on the rear camera after saving and reopening',async()=>{
+  const {initialRecordedSide}=await server.ssrLoadModule('/src/source-camera-visibility.ts');
+  const tracker=insertSceneObject(core,newSparkDocument(core),'','Hand Tracker');
+  const added=insertSceneObject(core,tracker.project,tracker.select,'Plane');
+  const original=added.project.nodes.find(n=>n.id===tracker.select);
+  assert.equal(initialRecordedSide(added.project),'front');
+  const restricted=core.edit(added.project,original.id,JSON.stringify({cameraVisibility:1}));
+  const saved=core.exportNative(restricted);
+  const reopened=core.import(saved.bytes,'hand.'+saved.extension);
+  assert.equal(initialRecordedSide(reopened),'back');
+  assert.equal(motionVideos.get(motionMovie(preferredMotion(reopened,core))).kind,'hand');
 });

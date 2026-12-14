@@ -46,35 +46,49 @@ export class CompiledSceneRuntime {
  }
  get sourceCount(){return new Set([...this.owned].map(m=>m.userData.classicSourceId)).size;}
  get size(){return this.owned.size;}
- create(value:PreviewMaterial,geometry:THREE.BufferGeometry,outputBinding?:RecoveredFragmentOutput):THREE.ShaderMaterial|null {
+ create(value:PreviewMaterial,geometry:THREE.BufferGeometry,outputBinding?:RecoveredFragmentOutput,sourceTexture?:THREE.Texture):THREE.ShaderMaterial|null {
   if(this.editable){
    const projected=this.sourceMaterials.get(value.source_node_id);
    if(!projected||projected.kind!==value.kind)return null;
    value=projected;
   }
   const sdk171=this.profile.requiredSdkVersion==='171.0';
-  // Hash-pinned SDK171 profiles can use the captured solid-color specular
-  // slot when its serialized texture resolves to a colorTexture. Other texture
-  // slots and SDK versions remain individually gated below.
+  // Validate the serialized texture slots before admitting a material.
   const node=this.project.nodes.find(n=>n.id===value.source_node_id);
   if(!node||!['defaultMaterial','metallicRoughnessPbrMaterial'].includes(node.model))throw new Error('Missing compiled material');
   const pbr=node.model==='metallicRoughnessPbrMaterial';
-  // Broader manifests may carry unrelated trackers, patches or scripts. The
-  // narrow fallback renders only PBR nodes whose own schema and inputs are
-  // admitted; all other material families stay on the host preview path.
-  if(this.profile.pbrOnly&&!pbr)return null;
-  const r=new CompiledFields(JSON.parse(node.properties_json),this.core.compiledMaterialDefaults(pbr?'metallicRoughnessPbrMaterial':'defaultMaterial').fields);
+  const props=JSON.parse(node.properties_json);
+  const extracted148=this.profile.name==='sdk148-extracted-face-specular';
+  if(extracted148&&!validExtractedFace(value,props,pbr))return null;
+  const sharedFace=sdk171&&!pbr&&sharedFaceSlots(value,props);
+  const specular148=this.profile.pbrOnly&&this.profile.requiredSdkVersion==='148.0'&&!pbr&&
+    props.lightingEnabled===true&&props.specularTextureIdentifier?.startsWith('colorTexture:')&&
+    Object.entries(props).every(([k,v])=>!k.endsWith('TextureIdentifier')||!v||k==='specularTextureIdentifier')&&
+    ['ambientFactor','diffuseFactor','emissiveFactor','specularFactor'].every(k=>Number.isSafeInteger(props.shadingParams?.[k]))&&
+    (props.shadingParams.shininessFactor===undefined||Number.isFinite(props.shadingParams.shininessFactor)&&
+      props.shadingParams.shininessFactor>=0&&props.shadingParams.shininessFactor<=100);
+  // Broader manifests may carry unrelated trackers, patches or scripts.
+  // Only these exact default-material bindings also survive the PBR fallback.
+  if(this.profile.pbrOnly&&!pbr&&!sharedFace&&!specular148)return null;
+  let packaged:THREE.Texture|undefined;
+  if(this.profile.name==='sdk133-standard-directional'||this.profile.name==='sdk170-textured-standard'){
+   if(pbr||!validStandard(value,props,this.profile.requiredSdkVersion,!!sourceTexture))return null;
+   if(props.diffuseTextureIdentifier)packaged=sourceTexture;
+  }
+  const r=new CompiledFields(props,this.core.compiledMaterialDefaults(pbr?'metallicRoughnessPbrMaterial':'defaultMaterial').fields);
   let solidSpecular:THREE.Vector4|undefined;
   for(const key of Object.keys(r.fields).filter(k=>k.endsWith('TextureIdentifier'))){
    if(!r.text(key))continue;
-   if(sdk171&&!pbr&&key==='specularTextureIdentifier'){
-    const record=this.project.nodes.find(n=>n.model==='colorTexture'&&n.identifier===r.text(key));
+   if((sdk171||extracted148||specular148)&&!pbr&&key==='specularTextureIdentifier'){
+    const records=this.project.nodes.filter(n=>n.document===node.document&&n.model==='colorTexture'&&n.identifier===r.text(key));
+    const record=records.length===1?records[0]:undefined;
     const color=record&&JSON.parse(record.properties_json).color;
     if(!Number.isSafeInteger(color)||color<0||color>0xffffffff)throw new Error('Missing compiled specular color');
     solidSpecular=new THREE.Vector4((color>>>16)&255,(color>>>8)&255,color&255,color>>>24).multiplyScalar(1/255);
     continue;
    }
    if(key==='base.diffuseTextureIdentifier'&&!pbr)continue;
+   if(sharedFace&&key.split('.').pop()==='emissiveTextureIdentifier')continue;
    if(pbr&&['diffuseEnvironmentTextureIdentifier','specularEnvironmentTextureIdentifier'].includes(key))continue;
    throw new Error('Unsupported compiled texture slot: '+key);
   }
@@ -102,28 +116,29 @@ export class CompiledSceneRuntime {
   }else{
    diffuse=r.text('base.diffuseTextureIdentifier');
    if(diffuse){
-    if(value.diffuse_texture_id!==diffuse||!identityDiffuseTransform(value))throw new Error('Unsupported compiled diffuse transform');
-    extractionSource(this.project,diffuse);
+    if((packaged?value.image_textures?.diffuse?.texture_id:value.diffuse_texture_id)!==diffuse||!identityDiffuseTransform(value))throw new Error('Unsupported compiled diffuse transform');
+    if(!packaged)extractionSource(this.project,diffuse);
     const uv=geometry.getAttribute('uv');
     if(!uv||uv.itemSize!==2||uv.count!==geometry.getAttribute('position')?.count)throw new Error('Compiled extraction requires mesh UVs');
    }
-   // The compiled shininess is already normalized; authoring divides by 100.
+   // SDK 148 and 171 store a percentage. Newer classic shaders use a ratio.
    const packed=packDefaultMaterialLighting([
     new Float32Array(u.material_lighting.slice(0,3)),new Float32Array(u.extended_material_lighting.slice(4,7)),
     new Float32Array(u.material_lighting.slice(8,11)),new Float32Array(u.extended_material_lighting.slice(0,3)),
-   ],new Float32Array([r.number('base.shadingParams.shininessFactor')/(sdk171?100:1)]));
+   ],new Float32Array([r.number('base.shadingParams.shininessFactor')/(sdk171||extracted148||specular148?100:1)]));
    const scale=Math.fround(r.number('normalTextureScale'));
    uniforms={...uniforms,defaultLighting:{value:new THREE.Matrix4().fromArray(packed)},
     defaultNormalScale:{value:new THREE.Vector3(scale,scale,1)},defaultLightingEnabled:{value:r.boolean('lightingEnabled')},
     defaultSolidSpecular:{value:solidSpecular??new THREE.Vector4(1,1,1,1)},defaultSolidSpecularPresent:{value:!!solidSpecular},
-    defaultDiffuseTexture:{value:null},defaultDiffusePresent:{value:false},
+    defaultDiffuseTexture:{value:packaged??null},defaultDiffusePresent:{value:!!packaged},
+    defaultMultiplyTexture:{value:null},defaultMultiplyPresent:{value:false},defaultMultiplyMode:{value:2},
     defaultEmissiveTexture:{value:null},defaultEmissivePresent:{value:false}};
   }
   const cull=r.enumeration('base.cullMode').name;
   const blend=nativeBlendOptions(r.enumeration('blendMode').value,true);
   // Same opaque-list exception as authored DefaultGazeMaterials: alpha face-extract
   // meshes must not sort after later opaque sibling face overlays.
-  if(!pbr&&diffuse&&r.enumeration('blendMode').name==='alpha')Object.assign(blend,{transparent:false});
+  if(!pbr&&diffuse&&!packaged&&r.enumeration('blendMode').name==='alpha')Object.assign(blend,{transparent:false});
   const material=new THREE.ShaderMaterial({name:value.name+' (recovered compiled)',
    vertexShader:pbr?classicVertex:defaultVertex,fragmentShader:pbr?classicFragment(output):defaultFragment(output),uniforms,
    vertexColors:pbr&&sparkPbrVertexColorEnabled(r.boolean('vertexColorEnabled'),geometry.hasAttribute('color')),
@@ -133,6 +148,7 @@ export class CompiledSceneRuntime {
   material.userData.classicSourceId=node.id;material.userData.sparkMaterialFamily=pbr?'classicPbr':'default';
   material.userData.sparkCompiledProfile=this.profile;
   if(diffuse)material.userData.sparkDiffuseTextureId=diffuse;
+  if(sharedFace)material.userData.sparkEmissiveTextureId=diffuse;
   if(outputBinding)material.userData.sparkOutputContract={...structuredClone(outputBinding),options:output.options};
   this.owned.add(material);return material;
  }
@@ -176,4 +192,35 @@ export class CompiledSceneRuntime {
   return {records:records.length,qualifying:decoded.count,ambient:decoded.ambient};
  }
  dispose(){for(const m of this.owned)m.dispose();this.owned.clear();this.environments.dispose();}
+}
+
+// The camera image stays in the live extraction target. Replacing a missing
+// diffuse binding with a tint would cover the underlying face.
+export function validExtractedFace(value:PreviewMaterial,props:Record<string,any>,pbr:boolean){
+ const shading=props.shadingParams,id=value.diffuse_texture_id;
+ return !pbr&&props.lightingEnabled===true&&!!id?.startsWith('image_sourced_texture_model:')&&
+   props.diffuseTextureIdentifier===id&&identityDiffuseTransform(value)&&!!shading&&
+   ['ambientFactor','diffuseFactor','emissiveFactor','specularFactor'].every(k=>Number.isSafeInteger(shading[k]))&&
+   Number.isFinite(shading.shininessFactor)&&shading.shininessFactor>=0&&shading.shininessFactor<=100;
+}
+
+/** A single live face extraction may feed both channels. Never assume
+ * the same pixels for two different texture IDs or independently mapped UVs. */
+export function sharedFaceSlots(value:PreviewMaterial,props:Record<string,any>){
+ const id=value.diffuse_texture_id;
+ return !!id?.startsWith('image_sourced_texture_model:')&&id===value.emissive_face_texture_id&&
+   props.diffuseTextureIdentifier===id&&props.emissiveTextureIdentifier===id&&
+   [props.diffuseTextureTransform,props.emissiveTextureTransform].every(t=>
+     t?.modelName==='textureTransform'&&Object.keys(t).length===1);
+}
+
+export function validStandard(value:PreviewMaterial,props:Record<string,any>,sdk:string,hasImage:boolean){
+ const id=props.diffuseTextureIdentifier;
+ const direct=!!id&&hasImage&&Object.keys(value.image_textures??{}).length===1&&
+   value.image_textures?.diffuse?.texture_id===id&&identityDiffuseTransform(value);
+ if(sdk==='170.0'&&(!direct||props.blendMode!=='replace'))return false;
+ const shading=props.shadingParams;
+ return (sdk==='133.0'||sdk==='170.0')&&props.lightingEnabled===true&&shading?.specularFactor===0xff000000&&
+   ['ambientFactor','diffuseFactor','emissiveFactor'].every(k=>Number.isSafeInteger(shading[k]))&&
+   Object.entries(props).every(([k,v])=>!k.endsWith('TextureIdentifier')||!v||k==='diffuseTextureIdentifier'&&direct);
 }

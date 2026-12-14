@@ -3,9 +3,10 @@ import {recoverProject} from './project-recovery';
 import {productName} from '../package.json';
 import {openTemplate} from './studio-templates';
 import {showStudioWelcome} from './studio-welcome';
+import {readDroppedProject} from './project-drop';
 import {listRecentProjects, readRecentProject, type RecentProject} from './welcome-recent';
 
-type WelcomeInput={file:File;name?:string;parentPath?:string}|{folder:File[]};
+type WelcomeInput={file:File;name?:string;parentPath?:string;original?:File}|{folder:File[]};
 
 export function openWelcome(): void {
   const app = document.querySelector<HTMLElement>('#app')!;
@@ -48,6 +49,17 @@ export function openWelcome(): void {
     picker.value = '';
     if (file) void enter(async () => ({file}));
   };
+  host.addEventListener('dragover',event=>{
+    if(!event.dataTransfer?.types.includes('Files'))return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect=busy?'none':'copy';
+  });
+  host.addEventListener('drop',event=>{
+    const transfer=event.dataTransfer;
+    if(!transfer?.types.includes('Files'))return;
+    event.preventDefault();
+    void enter(()=>readDroppedProject(transfer));
+  });
   folderPicker.onchange=()=>{
     const folder=Array.from(folderPicker.files??[]);
     folderPicker.value='';
@@ -59,8 +71,8 @@ export function openWelcome(): void {
     if (!finished) { recent = rows; welcome.setRecent(rows); }
   }).catch(() => {});
 
-  async function openRecovered(file:File,parentPath:string){
-    await enter(async()=>({file,parentPath}),true);
+  async function openRecovered(file:File,original:File){
+    await enter(async()=>({file,parentPath:original.name,original}),true);
     return finished;
   }
 
@@ -83,7 +95,7 @@ export function openWelcome(): void {
       await studio.initializeStudio();
       if (chosen&&'folder' in chosen) {
         if(!await studio.openProjectFolder(chosen.folder))return;
-      } else if(chosen && !await studio.openStudioFile(chosen.file,chosen.name,chosen.parentPath))return;
+      } else if(chosen && !await studio.openStudioFile(chosen.file,chosen.name,chosen.parentPath,chosen.original))return;
       finished = true;
       welcome.destroy();
       host.remove();

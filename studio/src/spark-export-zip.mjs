@@ -108,6 +108,10 @@ export function writeEffectProfiles(header,editable,profiles,timestamp){
   }
   return archive(members,0,()=>stamp);
 }
+export function packRecoveredMembers(files,compressed,timestamp){
+  const stamp=fileStamp(timestamp);
+  return archive(files,compressed?8:0,()=>stamp);
+}
 function sourceStamps(project){
   const dates=zipDates(project),paths=new Map();
   // Folder input can have one embedded project archive with separate assets.
@@ -142,7 +146,10 @@ export function writeSparkExport(compiled,assetSources,start,end,finishClock,reb
     files[meta.files.project]=editable;
   }
   const source=sourceStamps(editable);
-  if(planeWriter?.capabilities)meta.capabilities=planeWriter.capabilities(meta.capabilities);
+  if(planeWriter?.capabilities){
+    meta.capabilities=planeWriter.capabilities(meta.capabilities);
+    files['export.json']=encoder.encode(JSON.stringify(meta));
+  }
   if(finishClock){
     meta.exportUnixTimestamp=finishClock.unixSeconds;
     meta.exportDate=finishClock.exportDate;

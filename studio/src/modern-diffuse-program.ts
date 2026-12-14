@@ -8,7 +8,7 @@ import {transitionLabels} from './patch-signals';
 
 interface Patch {
   identifier:string;modelName:string;object?:string;objectProperty?:number|string;templateId?:string;
-  variantInfo?:number;variadicInfo?:{input:number};values?:PatchValue[];
+  variantInfo?:number|string;variadicInfo?:{input:number};values?:PatchValue[];
   subpatches?:string[];inputPorts?:string[];outputPorts?:string[];
 }
 interface InterfacePort {identifier:string;modelName:string;portTag:string;forwardingPatch:string;defaultValue?:{t:string;v:unknown}}
@@ -52,13 +52,13 @@ export function modernDiffuseProgram(project:Project,core:CompatibilityCore,mate
 }
 /** A vector feeding a scene property can use the same ports, nested
  * groups, block parameters and animation signals as a material. */
-export function connectedVectorProgram(project:Project,core:CompatibilityCore,owner:SceneNode,patch:string,tag:string){
+export function connectedVectorProgram(project:Project,core:CompatibilityCore,owner:SceneNode,patch:string,tag:string,body?:ReadonlyMap<string,number>){
   const scope=patchProgramOwner(project,owner);
   if(!scope||!Array.isArray(scope.program.patches))throw Error('Missing vector graph.');
-  return connectedProgram(project,core,owner,scope,scope.program.patches as Patch[],{patch,tag});
+  return connectedProgram(project,core,owner,scope,scope.program.patches as Patch[],{patch,tag,body});
 }
 function connectedProgram(project:Project,core:CompatibilityCore,owner:SceneNode,scope:Binding['scope'],
-  patches:Patch[],target:{sink:Patch}|{patch:string;tag:string}):PatchProgram{
+  patches:Patch[],target:{sink:Patch}|{patch:string;tag:string;body?:ReadonlyMap<string,number>}):PatchProgram{
   if(!Array.isArray(scope.program.connections))throw Error('Missing patch connections.');
   const wires=scope.program.connections as PatchWire[];
   const ports=(scope.program.ports??[]) as InterfacePort[];
@@ -128,6 +128,11 @@ function connectedProgram(project:Project,core:CompatibilityCore,owner:SceneNode
     }
     if(p.modelName!=='template_patch_model')throw Error('Unsupported diffuse patch '+p.modelName+'.');
     const kind=p.templateId??'';
+    if('body' in target&&target.body){
+      const key=p.identifier+'/'+tag;
+      const width=target.body.get(key);
+      if(width)return emit('recordedBody',width,[],undefined,key);
+    }
     const arg=(i:number,def?:number)=>input(p,String(i),def===undefined?undefined:{t:'double',v:def});
     const number=(i:number,def?:number)=>{
       const id=arg(i,def);
@@ -163,7 +168,7 @@ function connectedProgram(project:Project,core:CompatibilityCore,owner:SceneNode
     }
     if(kind==='builtin.group.shaderVectorUnpack'){
       const source=arg(1),width=terms[source].width,channel=['100','101','102','103'].indexOf(tag);
-      if(!((p.variantInfo===14&&width===3)||(p.variantInfo===15&&width===4))||channel<0||channel>=width)throw Error('Invalid Unpack socket.');
+      if(!((p.variantInfo===width+11||p.variantInfo==='vec'+width)&&width>=2&&width<=4)||channel<0||channel>=width)throw Error('Invalid Unpack socket.');
       return emit('swizzle',1,[source],undefined,'xyzw'[channel]);
     }
     if(tag!=='100')throw Error('Unsupported patch output '+tag+'.');
@@ -284,7 +289,7 @@ function connectedProgram(project:Project,core:CompatibilityCore,owner:SceneNode
       return emit('mix',terms[a].width,[a,b,t]);
     }
     if(kind==='builtin.group.pack'){
-      const widths=p.variantInfo===13?[terms[arg(1)].width,1]:p.variantInfo===14?[1,1,1]:undefined;
+      const widths=p.variantInfo===13||p.variantInfo==='vec2'?[terms[arg(1)].width,1]:p.variantInfo===14||p.variantInfo==='vec3'?[1,1,1]:undefined;
       if(widths&&widths[0]+widths.length-1>4)throw Error('Invalid Pack width.');
       if(!widths)throw Error('Unsupported Pack variant.');
       const args=widths.map((w,i)=>{const a=arg(i+1,w===1?0:undefined);if(terms[a].width!==w)throw Error('Invalid Pack input.');return a;});

@@ -143,6 +143,23 @@ function legacyBlockOutput(root:Row,tag:string,overrides:Record<string,{t:string
           case 'builtin.timeDriverWithEnabled':{
             if(!fixed<boolean>(arg('2'),'bool')||!fixed<boolean>(arg('4'),'bool')||
                fixed<boolean>(arg('5'),'bool')||fixed<boolean>(arg('6'),'bool'))throw Error('Unsupported driver timing or reset');
+            // Quick Animation stores the duration as 1 / Frequency or
+            // 2 / Speed. The saved sliders include zero. Evaluate that
+            // boundary as zero elapsed cycles, without admitting division
+            // by zero as a value elsewhere in the graph. Keep the sampler
+            // and subsequent offset/gesture wires connected.
+            const durationPort=terminal(input(n,'1')),divide=durationPort.owner;
+            if(!durationPort.input&&durationPort.row.portTag==='100'&&divide.prototype==='builtin.binaryScalarDivOperator'){
+              const ratePort=terminal(input(divide,'2')),producer=ratePort.owner;
+              if(!ratePort.input&&producer.prototype==='builtin.blockInputInside'&&fixed<number>(read(ratePort.id),'float')===0){
+                const definition=requireOne(definitions.filter(d=>d.identifier===producer.dataModelIdentifier),'driver rate');
+                const metadata=requireOne(children(definition,'port_value_type_info_model'),'driver range');
+                const span=fixed<number>(read(input(divide,'1')),'float');
+                if(metadata.type===0&&metadata.minimumValue?.value===0&&span>0){
+                  result=constant(0,0);break;
+                }
+              }
+            }
             const duration=fixed<number>(arg('1'),'float'),mirror=fixed<boolean>(arg('3'),'bool');
             if(!(duration>0))throw Error('Invalid loop duration');
             result={type:'float',animated:true,sample:s=>mirroredProgress(s,duration,true,mirror)};break;
@@ -192,8 +209,8 @@ export function packagedBlockDefinition(project:Project,core:CompatibilityCore,i
   const assets=project.nodes.filter(n=>n.document===assetDocument&&n.model==='block_model').map(n=>JSON.parse(n.properties_json))
     .filter(a=>Array.isArray(a.instances)&&a.instances.filter((id:unknown)=>id===instance.identifier).length>0);
   if(assets.length!==1||assets[0].instances.filter((id:unknown)=>id===instance.identifier).length!==1)return;
-  const location=assets[0].assetLocator;
-  if(typeof location!=='string'||!location.endsWith('.arblock')||assets[0].excludeFromPackage===true)return;
+    const location=assets[0].assetLocator??assets[0].referenceLocator?.path;
+    if(typeof location!=='string'||!location.toLowerCase().endsWith('.arblock')||assets[0].excludeFromPackage===true)return;
   try{
     let documents=sources.get(project);if(!documents)sources.set(project,documents=new Map());
     if(!documents.has(location)){
@@ -201,7 +218,11 @@ export function packagedBlockDefinition(project:Project,core:CompatibilityCore,i
       const file=core.packageAssets(project.package,[location])[location];
       if(!file||file.bytes<=0||file.bytes>4*1024*1024)return;
       const bytes=assetBytes(file.data_hex);if(file.bytes!==bytes.length)return;
-      let matches=0;const archive=unzipSync(bytes,{filter:item=>{
+        if(bytes[0]!==80||bytes[1]!==75){
+          const doc=readLegacyBlock(strFromU8(bytes).replace(/^\uFEFF/,''));
+          documents.set(location,doc);return doc;
+        }
+        let matches=0;const archive=unzipSync(bytes,{filter:item=>{
         if(item.name!=='main.json')return false;
         matches++;return item.originalSize>0&&item.originalSize<=8*1024*1024;
       }});

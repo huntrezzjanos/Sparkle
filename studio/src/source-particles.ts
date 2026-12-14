@@ -5,6 +5,7 @@ import {particleControlValue,particleDefinition,particleNumberControls,type Part
 import type {ParticleConfigFields} from './particle-types';
 import stockObjects from './captured-insert-defaults.json';
 import {mainSourceScene} from './source-scene';
+import {particle133} from './legacy-v133-particle';
 
 /** Spark's compiled export of Chromaviruz emitter0. Color and gravity are the
  * empty vectors the compiler wrote, so playback keeps the constructor defaults.
@@ -95,6 +96,31 @@ export function sourcePointParticleBinding(project:Project,node:SceneNode,proper
      project.preview.nodes.some(row=>row.id===node.id)){
     try{return legacyPointBinding(properties,node.name);}catch{/* Another legacy emitter layout. */}
   }
+  if(project.versions.length===1&&project.versions[0]===133&&project.preview.nodes.some(row=>row.id===node.id)){
+    try{
+      const {config,billboarding}=particle133(properties);
+      return {source:properties,name:node.name,compiled:{config,billboarding}};
+    }catch{/* Unsupported v133 emitter settings. */}
+  }
+}
+
+/** Like device playback, resolve the prefab by its identifier. The source's
+ * particlePrefabHash can still name the first mesh from a duplicate, and
+ * can remain on an emitter after its prefab has been cleared. */
+function sourceParticleMesh133(core:CompatibilityCore,project:Project,node:SceneNode,prefab:unknown){
+  if(!prefab)return core.particleDefaultPrefab();
+  if(!project.package||typeof prefab!=='string')return;
+  const matches=project.nodes.filter(n=>n.document===node.document&&n.identifier===prefab);
+  if(matches.length!==1||!['gltf','torus_shape_model','sphere_shape_model','tetrahedron_shape_model'].includes(matches[0].model))return;
+  const locator=JSON.parse(matches[0].properties_json).assetLocator;
+  if(typeof locator!=='string'||!/^[\w-]+\.glb$/i.test(locator))return;
+  const packed=core.packageAssets(project.package,[locator])[locator];
+  if(!packed||packed.data_hex.length!==packed.bytes*2)return;
+  const bytes=new Uint8Array(packed.bytes);
+  for(let i=0;i<bytes.length;i++)bytes[i]=parseInt(packed.data_hex.slice(i*2,i*2+2),16);
+  const mesh=core.mesh(bytes);
+  if(mesh.source_sha256!==packed.sha256)throw Error('Particle mesh fingerprint mismatch.');
+  return mesh;
 }
 
 export function loadSourceParticles(core:CompatibilityCore,project:Project):SourceParticleAsset[]{
@@ -111,7 +137,10 @@ export function loadSourceParticles(core:CompatibilityCore,project:Project):Sour
       if(point){
         let definition:ParticleDefinition;
         try{definition=particleDefinition(matches[0],point);}catch{continue;}
-        const mesh=core.particleDefaultPrefab();
+        const v133=project.versions.length===1&&project.versions[0]===133;
+        if(v133&&(!materialId||!project.preview.materials[materialId]||properties.particlePrefabIdentifier&&definition.billboarding))continue;
+        const mesh=v133?sourceParticleMesh133(core,project,matches[0],properties.particlePrefabIdentifier):core.particleDefaultPrefab();
+        if(!mesh)continue;
         output.push({definition,binding:point,geometry:geometry(mesh),materialId,triangles:mesh.indices.length/3});
         continue;
       }

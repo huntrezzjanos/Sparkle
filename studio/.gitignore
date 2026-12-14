@@ -167,3 +167,7 @@ dist/
 /public/assets/studio/dolapo/recording.json
 /public/assets/studio/dolapo/tracking.f32.gz
 /public/assets/face/f14fa13a969c4e1c6cb342b83a1f8a52f9a3f3436d178c88cef91d555c242e7f.bin
+
+/public/pose/**/*.onnx
+/public/pose/**/priors.json
+/public/pose/hashes.mjs

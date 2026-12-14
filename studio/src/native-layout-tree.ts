@@ -1,12 +1,38 @@
 import type {Project,SceneNode} from './core';
 import {mainSourceScene} from './source-scene';
+import {earlyScreenVersions} from './legacy-rectangle';
 import type {ScreenRectangleLayout} from './screen-rectangle-layout';
 
 export interface SourceLayout {canvas:SceneNode;node:SceneNode;data:Record<string,any>;layout:ScreenRectangleLayout;world:boolean}
 type Box={left:number;top:number;width:number;height:number};
 const types=new Set(['rectangle_model','two_d_stack_model','2_d_text_model']);
+// The v66 rectangle often has no transform child. The renderer attaches
+// these rows to the canvas using layout fields. Keep the same hierarchy in
+// Scene and Layers instead of exposing those rows as unrelated Assets.
+export function includeLayoutNodes(project:Project,scene:SceneNode[]){
+  if(project.preview.compiled_document||!scene.length)return scene;
+  const known=new Set(scene.map(n=>n.id));
+  const extra:SceneNode[]=[];
+  for(const {node,data} of sourceLayouts(project).values()){
+    if(!node.parent||!known.has(node.parent)||known.has(node.id)||Object.hasOwn(data,'transform'))continue;
+    known.add(node.id);extra.push(node);
+  }
+  if(!extra.length)return scene;
+  // Project order retains the relative order of siblings even when only
+  // some siblings are projected from the separate transform table.
+  return project.nodes.filter(n=>known.has(n.id));
+}
+export function earlyScreenParent(project:Project,node:SceneNode){
+  if(node.model!=='rectangle_model'||project.preview.compiled_document||project.versions.length!==1||!earlyScreenVersions.has(project.versions[0]))return;
+  const parent=project.nodes.find(n=>n.id===node.parent&&n.document===node.document&&n.model==='composition_model');
+  if(!parent)return;
+  const d=JSON.parse(node.properties_json),c=JSON.parse(parent.properties_json);
+  if(c.spaceMode===0&&c.sizingMode===0&&[d.scaleX,d.scaleY,d.rotation].every(Number.isFinite)&&
+      [d.width,d.height,d.positionX,d.positionY].every(x=>x?.unit?.multiplier===1&&[10,20].includes(x.unit.unitBase)&&Number.isFinite(x.value)))return parent;
+}
 export function hasLayoutTransforms(project:Project,node:SceneNode){
   if(!types.has(node.model))return false;
+  if(earlyScreenParent(project,node))return true;
   const scope=mainSourceScene(project);
   return !!scope&&(scope.version===171||scope.version===181)&&scope.scene.document===node.document&&node.pointer.startsWith(scope.scene.pointer+'/children/');
 }

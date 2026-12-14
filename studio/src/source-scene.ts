@@ -16,7 +16,7 @@ interface SourceScene {
 
 const cache = new WeakMap<Project, SourceScene | undefined>();
 const only = <T>(items: T[]) => items.length === 1 ? items[0] : undefined;
-const archivedSceneVersions = new Set([73,84,88,133,135,136,137,150,160,161,162,170,171,174,178]);
+const archivedSceneVersions = new Set([73,74,84,88,133,135,136,137,148,150,160,161,162,170,171,174,178]);
 
 /** New object templates are verified for the bundled v171 schema and native v181 scenes only. */
 export function supportsNativeObjectCreation(project:Project):boolean {
@@ -41,12 +41,18 @@ export function withImageCollections(core:CompatibilityCore,project:Project):Pro
   return core.import(new TextEncoder().encode(JSON.stringify({...project,edits:[...project.edits,edit]})));
 }
 
-function findScene(project: Project): SourceScene | undefined {
-  if (project.preview.compiled_document) return;
-  const roots = project.nodes.filter(n => n.model === 'document' && !n.pointer);
-  const owner = project.package?.root_document
-    ? roots.find(n => n.document === project.package!.root_document)
+/** Asset ownership follows the package's root. This lookup does not authorize
+ * inserting scene templates or choosing a schema for newly created records. */
+export function sourceDocumentOwner(project:Project):SceneNode|undefined{
+  if(project.preview.compiled_document)return;
+  const roots=project.nodes.filter(n=>n.model==='document'&&!n.pointer);
+  return project.package?.root_document
+    ? roots.find(n=>n.document===project.package!.root_document)
     : only(roots);
+}
+
+function findScene(project: Project): SourceScene | undefined {
+  const owner=sourceDocumentOwner(project);
   const source = owner && project.source_documents[owner.document];
   if (!owner || !source) return;
   const document = JSON.parse(source.original_json.replace(/^\uFEFF/, ''));

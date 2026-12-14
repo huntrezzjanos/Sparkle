@@ -28,6 +28,21 @@ async function entryBytes(entry:FileEntry,limit:number) {
   return await entry.getData(new Uint8ArrayWriter(Math.min(entry.uncompressedSize,256*1024)),options);
 }
 
+/** Reuse the playback path's name, uniqueness and CRC checks when rewriting an
+ * original archive. Never expand unrelated device archives just to read a scene. */
+export async function recoveryMembers(blob:Blob){
+  const entries=await index(blob),files:Record<string,Uint8Array>=Object.create(null);
+  let left=maxPlaybackBlob;
+  for(const [name,entry] of entries){
+    if(entry.encrypted||entry.uncompressedSize>Math.min(left,maxArchive))
+      throw Error('An original playback member exceeds the recovery limits.');
+    const bytes=await entryBytes(entry,left);
+    if(bytes.byteLength!==entry.uncompressedSize)throw Error('The original effect is incomplete.');
+    files[name]=bytes;left-=bytes.length;
+  }
+  return files;
+}
+
 /** Read only the requested metadata. Opening Properties must not decompress
  * every mobile profile or import its meshes and textures into the scene. */
 export async function originalExportSettings(file:File){

@@ -35,6 +35,9 @@ export function assetGroups(nodes:SceneNode[],project:Project){
   const put=(name:string,n:SceneNode)=>{if(!groups.has(name))groups.set(name,[]);groups.get(name)!.push(n);};
   for(const name of collections.values())groups.set(name,[]);
   for(const n of nodes){
+    // Dimensions, hashes and import settings belong to a texture. Keep
+    // these records searchable without offering them as independent images.
+    if(n.model==='data_texture_metadata_model'){put('Source records',n);continue;}
     const owner=collections.get(n.document.split('/').slice(0,-1).join('/'));
     if(owner&&!n.pointer){put(owner,n);continue;}
     if(n.model==='master3_d_object_model'||n.model.startsWith('dependent_')){
@@ -46,7 +49,8 @@ export function assetGroups(nodes:SceneNode[],project:Project){
     else if(n.model==='shader_code_asset_model'||n.model==='shader_interface_model')put('Shaders',n);
     else if(n.model==='sequenceTexture')put('Animation Sequences',n);
     else if(n.model==='color_lut_model')put('Color LUTs',n);
-    else if(n.category==='texture'&&n.model!=='textures'&&!environmentInputs.has(n.document)&&n.model!=='textureExportConfig')put('Textures',n);
+    else if(n.category==='texture'&&n.model!=='textures'&&!environmentInputs.has(n.document)&&
+       !(n.identifier&&environmentInputs.has(n.identifier))&&n.model!=='textureExportConfig')put('Textures',n);
     else if(n.category==='material'&&n.model!=='materials'&&!n.model.includes('parameter'))put('Materials',n);
     else if(n.model==='patch_data_base_model')put('Patches',n);
     else if(n.model==='script')put(JSON.parse(n.properties_json).referenceLocator?'Referenced Scripts':'Scripts',n);

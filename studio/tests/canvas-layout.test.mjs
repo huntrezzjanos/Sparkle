@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFile} from 'node:fs/promises';
+import {unzipSync} from 'fflate';
+import {canvasLayoutRecord} from '../src/v181-compiler/canvas-export.mjs';
+const open=async path=>unzipSync(await readFile(new URL(path,import.meta.url)));
+const pkg=await open('../src/artwork/templates/background.arprojpkg');
+const doc=JSON.parse(new TextDecoder().decode(unzipSync(pkg[Object.keys(pkg).find(name=>name.endsWith('.arproj'))])['main.json']));
+function* walk(n) {yield n;for(const child of n.children??[])yield*walk(child);}
+const canvas=[...walk(doc)].find(n=>n.modelName==='composition_model');
+const original=canvas.children.find(n=>n.modelName==='rectangle_model');
+test('screen rectangle positions, fill and percentages survive the intermediate scene object',()=>{
+  const changes={},r=structuredClone(original);
+  r.positionX.value=27;
+  r.positionY.unit.unitBase=20;
+  r.positionY.value=-10;
+  r.width.value=100;
+  r.height.unit.unitBase=20;
+  r.height.value=68;
+  const layout=canvasLayoutRecord(r,canvas,changes);
+  assert.deepEqual(layout.xOffset,{modelName:'dimen',unit:'m',value:27});
+  assert.deepEqual(layout.yOffset,{modelName:'dimen',unit:'percent',value:-10});
+  assert.equal(layout.width.value,100);
+  assert.equal(layout.width.unit,'percent');
+  assert.equal(layout.height.value,68);
+  assert.equal(layout.height.unit,'percent');
+  assert.equal(changes.transform,undefined);
+});
+test('rectangle rotation and scale combine once with the native transform without rewriting the source',()=>{
+  const r=structuredClone(original);
+  Object.assign(r.transform,{sx:1.5,sy:1.5,rz:.125});
+  Object.assign(r,{scaleX:.75,scaleY:.5,rotation:.25});
+  const saved=structuredClone(r),changes={};
+  canvasLayoutRecord(r,canvas,changes);
+  assert.deepEqual(changes.transform,{...r.transform,sx:1.125,sy:.75,rz:.375});
+  assert.deepEqual(r,saved);
+  r.transform.sx=2;
+  assert.throws(()=>canvasLayoutRecord(r,canvas,{}),/Cannot combine/);
+  r.rotation=0;
+  r.scaleY=1e39;
+  assert.throws(()=>canvasLayoutRecord(r,canvas,{}),/Invalid rectangle transform/);
+  r.scaleY=1;
+  r.pinnedLeft=true;
+  assert.throws(()=>canvasLayoutRecord(r,canvas,{}),/Unsupported native rectangle/);
+});

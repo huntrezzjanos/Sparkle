@@ -12,6 +12,17 @@ const capabilities:Record<string,string>={
   effectUsesInstruction:'Instructions',effectUsesParticleSystem:'Particle System',effectUsesShaderCode:'Shader Code Asset',
   effectUsesSvg:'Vector Object',effectUsesDeviceMotion:'Device Motion',effectUsesNativeUIControlPicker:'Picker UI'
 };
+// Packaged Studio templates use the first three identifiers. The bundled
+// Instruction module example uses both legacy identifiers below them. Keep
+// any additional identifiers imported with this project available verbatim.
+const instructionChoices=new Map([
+  ['flip_camera','Flip camera'],
+  ['switch_camera_view_to_place','Switch camera view to place'],
+  ['tap_to_place','Tap to place'],
+  ['open_mouth_start','Open mouth to start'],
+  ['flip_the_camera','Flip the camera'],
+  ['tap_to_change','Tap to change'],
+]);
 const manualKeys=['effectUsesDeviceMotion','effectUsesInstruction','effectUsesNativeUIControlPicker','effectUsesFaceTracker96'];
 const manualLabels:Record<string,string>={...capabilities,effectUsesFaceTracker96:'Face Tracking (96 points)'};
 function el<K extends keyof HTMLElementTagNameMap>(tag:K,text=''){
@@ -103,6 +114,7 @@ export function installProjectProperties(getProject:()=>Project,getCore:()=>Comp
     const activeKeys=[...new Set([...Object.keys(localManifest).filter(k=>k.startsWith('effectUses')&&localManifest[k]===true),...manual])];
     if(!activeKeys.includes('effectUsesFaceTracker')&&nativeFaceCount(project)>0)activeKeys.push('effectUsesFaceTracker');
     for(const key of activeKeys){
+      if(key==='effectUsesAutomaticInstructions'||key==='effectUsesDynamicInstructions')continue;
       const label=manualLabels[key]??key;
       const selectRow=command(label,()=>{chosen=key;message='';render();});selectRow.className='prop-cap-name';
       selectRow.setAttribute('aria-pressed',String(chosen===key));
@@ -116,15 +128,36 @@ export function installProjectProperties(getProject:()=>Project,getCore:()=>Comp
       if(key==='effectUsesInstruction'){
         for(const [field,name] of [['effectUsesAutomaticInstructions','Automatic Instructions'],['effectUsesDynamicInstructions','Custom Instructions']]){
           if(typeof localManifest[field]!=='boolean')continue;
-          const toggle=check(name,localManifest[field]===true,v=>{localManifest[field]=v;});
+          const childControls:HTMLInputElement[]=[];
+          const toggle=check(name,localManifest[field]===true,v=>{
+            localManifest[field]=v;
+            for(const control of childControls)control.disabled=!v;
+          });
           const row=el('details'),summary=el('summary');summary.append(document.createTextNode(name),toggle);row.append(summary);
           if(field==='effectUsesAutomaticInstructions'){
             for(const side of ['Front','Back'])for(const object of ['Face','Body','Hand','Person','AnImage']){
               const child='instructionFind'+object+side+'CameraEnabled';if(typeof localManifest[child]!=='boolean')continue;
               const caption='Find '+(object==='AnImage'?'an image':object.toLowerCase())+' · '+side+' camera';
-              row.append(line(caption,check(caption,localManifest[child]===true,v=>{localManifest[child]=v;})));
+              const control=check(caption,localManifest[child]===true,v=>{localManifest[child]=v;});
+              control.disabled=!toggle.checked;childControls.push(control);
+              row.append(line(caption,control));
             }
-          }else row.append(el('p',names(localManifest.instructionTokens).join(', ')||'No custom instructions'));
+          }else{
+            const stored=localManifest.instructionTokens;
+            if(stored===undefined||Array.isArray(stored)&&stored.every(t=>typeof t==='string')){
+              const original=names(properties(manifest).instructionTokens);
+              const options=new Map(instructionChoices);
+              for(const t of [...original,...names(stored)])if(!options.has(t))options.set(t,t);
+              for(const [token,label] of options){
+                const input=check(label,names(stored).includes(token),selected=>{
+                  const current=names(localManifest.instructionTokens);
+                  localManifest.instructionTokens=selected?[...current,token]:current.filter(t=>t!==token);
+                });
+                input.disabled=!toggle.checked;input.value=token;childControls.push(input);
+                row.append(line(label,input));
+              }
+            }
+          }
           list.append(row);
         }
       }

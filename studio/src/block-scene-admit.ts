@@ -1,5 +1,7 @@
 import type {CompatibilityCore,PreviewMaterial,PreviewNode,Project} from './core';
-import {admitEyeColorSdfDiffuse,admitInlineEyeColorSdfDiffuse,EYECOLOR_SDF_RUNTIME_NOTE,eyeColorSdfTextureKey} from './eyecolor-sdf-runtime';
+import {compiledEyeDrivers} from './legacy-signal-preview';
+import {admitPassiveBlockMeshes} from './passive-block-preview';
+import {admitEyeColorSdfDiffuse,admitInlineEyeColorSdfDiffuse,EYECOLOR_SDF_RUNTIME_NOTE} from './eyecolor-sdf-runtime';
 
 /** Expand empty host blockSceneRoot instances by grafting packaged eyeColor
  * Eyeball_L/R meshes from the prototype's compiled fbfx onto the host face
@@ -7,8 +9,8 @@ import {admitEyeColorSdfDiffuse,admitInlineEyeColorSdfDiffuse,EYECOLOR_SDF_RUNTI
  * When the eyeColor prototype has a diffuseTextureSlot SDF graph, host executes
  * it with sealed Studio math and tags eyeball materials for SDF diffuse. */
 
-const GRAFT_NOTE='Packaged eyeColor block meshes (Eyeball_L/R) are grafted under the host face tracker from the prototype compiled document. Eyeball materials draw unlit from Iris Color blockInput defaults without depth test so helm sockets do not occlude them; native layer/depth ordering and iris/pupil/sclera patches remain unresolved.';
-const INLINE_NOTE='Inlined eyeball_left/right materials use their main-scene diffuseTextureSlot graph with instance-specific eyeColor controls. Materials without a matching supported slot retain their authored settings. Native lighting and depth ordering remain unresolved.';
+const GRAFT_NOTE='Packaged eyeColor meshes use the host tracker and prototype depth settings. Unsupported shading graphs use the stored iris color. Native draw order is still under review.';
+const INLINE_NOTE='Inline eye materials use the main-scene texture graph, instance controls and stored lighting settings. Native draw order is still under review.';
 const OCCLUDER_NOTE='Packaged eyeColor faceMesh with indicesType.eyes=empty and opacity-0 occluder material is grafted as a colorWrite-disabled depth occluder under the host face tracker. Native helm hole compositing and component patch iris graphs remain unresolved.';
 const SDF_NOTE=EYECOLOR_SDF_RUNTIME_NOTE;
 
@@ -75,7 +77,7 @@ function pickIrisColor(compiled:Json):[number,number,number,number]|undefined{
   return undefined;
 }
 
-function socketMaterial(
+export function socketMaterial(
   id:string,
   raw:Record<string,Json>|undefined,
   existing:PreviewMaterial|undefined,
@@ -88,26 +90,30 @@ function socketMaterial(
   const color=sdfKey?[1,1,1,1]:(iris??stored);
   const opacity=typeof raw?.opacity==='number'&&Number.isFinite(raw.opacity)?raw.opacity:existing?.opacity??1;
   const name=typeof raw?.name==='string'?raw.name:existing?.name??id;
+  // The SDF is the diffuse texture. Spark still applies the material's
+  // independent emissive and specular terms, depth flags and blend mode.
+  const lit=!!sdfKey&&raw?.lightingEnabled===true;
   const omitted=sdfKey
-    ?['blockEyeColorSdfDiffuse','blockPhongWithoutLights','blockEyeDepthOrdering']
+    ?['blockEyeColorSdfDiffuse',...lit?[]:['blockPhongWithoutLights'],'blockEyeDepthOrdering']
     :['blockPatchIrisShading','blockPhongWithoutLights','blockEyeDepthOrdering'];
   return {
     source_node_id:existing?.source_node_id??`block-admit:${id}`,
     name,
-    kind:'unlit',
+    kind:lit?'phong':'unlit',
     color,
+    specular_color:argb(shading?.specularFactor)??[0,0,0,1],
     color_encoding:existing?.color_encoding??'linear',
-    emissive:[0,0,0,1],
+    emissive:(lit?argb(shading?.emissiveFactor):undefined)??[0,0,0,1],
     emissive_strength:1,
     metallic:0,
     roughness:1,
-    shininess:0,
+    shininess:lit&&typeof shading?.shininessFactor==='number'?shading.shininessFactor:0,
     opacity,
-    blend_mode:'alpha',
+    blend_mode:lit&&raw?.blendMode==='replace'?'replace':'alpha',
     cull_mode:'back',
     double_sided:false,
-    depth_test:false,
-    depth_write:false,
+    depth_test:typeof raw?.depthTestEnabled==='boolean'?raw.depthTestEnabled:existing?.depth_test??false,
+    depth_write:typeof raw?.depthWriteEnabled==='boolean'?raw.depthWriteEnabled:existing?.depth_write??false,
     alpha_test:0,
     vertex_color_enabled:false,
     omitted_features:omitted,
@@ -127,9 +133,10 @@ function loadPrototype(core:CompatibilityCore,project:Project,fileName:string):J
   }
 }
 
-export function admitPackagedBlockSceneMeshes(core:CompatibilityCore,project:Project):string[]{
+export function admitPackagedBlockSceneMeshes(core:CompatibilityCore,project:Project,eyeDrivers=compiledEyeDrivers(project)):string[]{
   const notes:string[]=[];
   if(!project.package)return notes;
+  admitPassiveBlockMeshes(project);
 
   const mainText=project.source_documents['main.json']?.original_json;
   if(!mainText)return notes;
@@ -173,10 +180,6 @@ export function admitPackagedBlockSceneMeshes(core:CompatibilityCore,project:Pro
           materials.set(obj.identifier,obj);
       });
 
-      const sdf=admitEyeColorSdfDiffuse(core,project,fileName);
-      const sdfKey=sdf?eyeColorSdfTextureKey(project,fileName):undefined;
-      if(sdf&&!project.preview.notes.includes(SDF_NOTE))project.preview.notes.push(SDF_NOTE);
-
       walk(compiled,obj=>{
         if(obj.modelName!=='master3_d_object_model')return;
         if(obj.name!=='Eyeball_L'&&obj.name!=='Eyeball_R')return;
@@ -195,7 +198,9 @@ export function admitPackagedBlockSceneMeshes(core:CompatibilityCore,project:Pro
           if(typeof materialId!=='string'||!materialId)continue;
           materialIds.push(materialId);
           if(!project.preview.materials[materialId]?.omitted_features.includes('blockEyeDepthOrdering')){
-            const preview=socketMaterial(materialId,materials.get(materialId),project.preview.materials[materialId],iris,sdfKey);
+            const sdf=admitEyeColorSdfDiffuse(project,fileName,compiled,materialId);
+            const preview=socketMaterial(materialId,materials.get(materialId),project.preview.materials[materialId],iris,sdf?.key);
+            if(sdf&&!project.preview.notes.includes(SDF_NOTE))project.preview.notes.push(SDF_NOTE);
             if(preview)project.preview.materials[materialId]=preview;
           }
         }
@@ -315,7 +320,7 @@ export function admitPackagedBlockSceneMeshes(core:CompatibilityCore,project:Pro
   // Inline eyeColor graphs and their material slots live in the main scene.
   // The prototype contains the pass-through control ports, not the eye meshes.
   if(!project.preview.notes.includes(INLINE_NOTE)){
-    const inlineMasters=project.preview.nodes.filter(node=>node.name==='eyeball_left'||node.name==='eyeball_right');
+    const inlineMasters=project.preview.nodes.filter(node=>eyeDrivers.has(node.id)||node.name==='eyeball_left'||node.name==='eyeball_right');
     if(inlineMasters.length){
       let retinted=0;
       for(const master of inlineMasters){
@@ -340,9 +345,10 @@ export function admitPackagedBlockSceneMeshes(core:CompatibilityCore,project:Pro
   return notes;
 }
 
-export function isBlockAdmitEyeMesh(node:PreviewNode,nodes:PreviewNode[]):boolean{
+export function isBlockAdmitEyeMesh(node:PreviewNode,nodes:PreviewNode[],hasEyeDriver=false):boolean{
   if(node.face||node.model==='facehigh')return false;
   if(node.id.startsWith('block-admit:')&&node.model==='mesh')return true;
+  if(node.model==='mesh'&&hasEyeDriver)return true;
   if(node.model!=='mesh'||node.name!=='eyeball'||!node.parent)return false;
   const parent=nodes.find(item=>item.id===node.parent);
   return parent?.name==='eyeball_left'||parent?.name==='eyeball_right'||parent?.name==='Eyeball_L'||parent?.name==='Eyeball_R';

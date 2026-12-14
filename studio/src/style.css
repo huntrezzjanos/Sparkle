@@ -122,6 +122,14 @@ body:not(.player) footer{background:#242529}
 body:not(.player) #studio-actions-header,body:not(.player) .workspace-bar{display:none}
 body:not(.player) #studio-workspace{display:grid;height:calc(100dvh - 28px);grid-template-columns:var(--rail-width,40px) clamp(145px,18vw,220px) minmax(220px,1fr) clamp(145px,20vw,280px)}
 #studio-status{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);z-index:12;display:flex;align-items:center;justify-content:center;gap:6px;max-width:90vw;height:auto;padding:5px 7px;border:0;border-radius:3px;color:white;background:#343434;box-shadow:0 2px 8px #0003}
+#studio-status {pointer-events:none}
+#studio-status :is(button,a,input) {pointer-events:auto}
+#studio-status:has(#export-options:not(:empty)){width:max-content;max-width:min(90vw,780px);flex-wrap:wrap;justify-content:flex-start;padding:8px 10px}
+#studio-status:has(#export-options:not(:empty)) #status{flex:1 1 260px}
+#export-options:not(:empty){display:flex;flex-wrap:wrap;gap:5px}
+#export-options:empty,#studio-status[data-idle=true] #export-options{display:none}
+#export-options button{background:#0003;border:1px solid #ffffff65;padding:5px 8px;color:white;font:12px 'Segoe UI',sans-serif;border-radius:3px;cursor:pointer}
+#export-options button:is(:hover,:focus-visible){background:#0006}
 #studio-status #status{font:12px 'Segoe UI',sans-serif;overflow-wrap:anywhere;color:inherit}
 #studio-status:has(.error){background:#6d302a}
 #studio-status[data-idle=true]{background:transparent;padding:0;box-shadow:none}

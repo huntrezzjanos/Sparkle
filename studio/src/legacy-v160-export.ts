@@ -5,6 +5,7 @@ import type {NativeSparkExport} from './core';
 import {getCompiler} from './compile-saved-project';
 import sceneCompilerUrl from './v181-compiler/legacy-scene.wasm?url';
 import {lowerLegacyComponents} from './legacy-transform-graph';
+import {restorePatchIdentities,matchDeviceFields} from './legacy-v160-fields';
 import {mobileNormals,type NormalImage} from './legacy-device-images';
 import {writeSparkProject} from './spark-export-zip.mjs';
 
@@ -72,7 +73,7 @@ export async function compileV160(saved:NativeSparkExport,name:string):Promise<N
   const inner=unzipSync(outer[sources[0]]),root=read(inner['main.json']);
   if(root.modelName!=='document'||root.version?.prod!==160||root.documentType!==0||root.visual_programming||
     root.children.some((n:Row)=>n.sectionFileLocation))throw Error('Unverified v160 source document layout.');
-  const components=await lowerLegacyComponents(root);
+  const components=restorePatchIdentities(root,await lowerLegacyComponents(root));
   root.children=root.children.filter((n:Row)=>n.modelName!=='patch_graphs_model');
   const normalIds=new Set<string>((group(root,'materials').children??[]).filter((m:Row)=>m.isNormalTextureIdentifierEnabled===true)
     .map((m:Row)=>m.normalTextureName));
@@ -115,6 +116,7 @@ export async function compileV160(saved:NativeSparkExport,name:string):Promise<N
     const table=group(doc,'components');
     if(table.children?.length)throw Error('Unexpected precompiled component graph.');
     table.children=components;
+    matchDeviceFields(doc);
     const used=new Set<string>();
     group(doc,'textures').children=group(doc,'textures').children.map((row:Row)=>{
       const img=images.get(row.identifier);
@@ -130,6 +132,7 @@ export async function compileV160(saved:NativeSparkExport,name:string):Promise<N
     members['main.json']=write(doc);output[key]=zipSync(members,{level:6});
   }
   output[header.files.project]=editable;
+  header.projectFileVersion={...header.projectFileVersion,patch:0,prod:160,dev:0};
   header.creatorIdentifier='Sparkle';header.creatorPlatform='web';
   header.editorVersion={codename:'Sparkle',version:'0.5.22',environment:'Release'};
   output['export.json']=write(header);

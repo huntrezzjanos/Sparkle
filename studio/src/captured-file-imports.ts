@@ -1,5 +1,5 @@
 import type {CompatibilityCore,Project,ProjectEdit,SceneNode} from './core';
-import {unzipSync} from 'fflate';
+import {importBlock} from './block-authoring';
 import {md5} from '@noble/hashes/legacy';
 import {bytesToHex} from '@noble/hashes/utils';
 import {importPhotoTexture} from './photo-texture';
@@ -26,11 +26,6 @@ export async function importCapturedFile(core:CompatibilityCore,project:Project,
     core.authorAsset(project,{action:'import',filename:file.name,data_hex:bytesToHex(bytes)});
 }
 
-function blockDocument(bytes:Uint8Array):Uint8Array|undefined {
-  if(bytes[0]!==0x50||bytes[1]!==0x4b)return bytes;
-  const files=unzipSync(bytes),main=Object.keys(files).find(name=>name.toLowerCase()==='main.json');
-  return main?files[main]:undefined;
-}
 
 export function importColorLut(core:CompatibilityCore,project:Project,name:string,bytes:Uint8Array){
   if(!mainSourceScene(project))throw Error('Open an editable Spark project first.');
@@ -56,36 +51,13 @@ export function importAssetReference(core:CompatibilityCore,project:Project,name
   if(!script&&!block)throw Error('Choose a JavaScript, TypeScript or Spark block file.');
   const scope=mainSourceScene(project);
   if(!scope)throw Error('Open an editable Spark project first.');
-  const sourceFiles:Record<string,Uint8Array>={};
-  let bundleName=name,source=bytes,dataForHash=bytes;
-  if(block){
-    if(/pkg$/i.test(name)){
-      const contents=unzipSync(bytes),names=Object.keys(contents).filter(n=>/\.arblock$/i.test(n));
-      const roots=names.sort((a,b)=>a.split('/').length-b.split('/').length);
-      if(!roots.length||roots[1]?.split('/').length===roots[0].split('/').length)throw Error('Choose a package with one root Spark block.');
-      const root=roots[0],folder=root.slice(0,root.lastIndexOf('/')+1);
-      source=contents[root];bundleName=root.split('/').pop()!;
-      for(const [key,data] of Object.entries(contents))if(key!==root&&key.startsWith(folder)&&!key.endsWith('/'))sourceFiles[key.slice(folder.length)]=data;
-    }
-    const parsedBlock=blockDocument(source);
-    if(!parsedBlock)throw Error('This file has no Spark block document.');
-    dataForHash=parsedBlock;
-    const doc=JSON.parse(new TextDecoder().decode(dataForHash));
-    if(doc.modelName!=='document'||(doc.documentType!=='block'&&doc.documentType!==1))throw Error('Choose a Spark block document.');
-  }
-  let referenceFolder=block?'ref_asset_'+stem(bundleName):'ref_asset_scripts';
-  if(block){
-    const used=new Set(project.asset_candidates.map(p=>p.toLowerCase()));
-    const plain=referenceFolder;
-    for(let i=1;[...used].some(p=>p.startsWith(referenceFolder.toLowerCase()+'/'));i++)referenceFolder=plain+i;
-  }
-  const locator=availableAssetPath(project,referenceFolder+'/'+originalName(bundleName));
-  const identifier=nativeId(script?'script':'block_model');
-  const row={modelName:script?'script':'block_model',identifier,name:script?locator.split('/').pop():stem(locator),assetDataHash:bytesToHex(md5(dataForHash)),isExternalAsset:true,
-    excludeDuringExport:block,excludeFromPackage:false,...(block?{downloadable:false}:{}),referenceLocator:{path:locator,pathType:'relative_to_project'}};
-  const edits=[nativeSection(project,script?'scripts_model':'block_documents_model',[row])];
-  if(scope.manifest)edits.push(change(scope.manifest,script?{effectUsesJavaScript:true,effectUsesJavaScriptScripting:true,...(/\.ts$/i.test(name)?{effectUsesTypeScript:true}:{})}:{effectUsesBlocks:true,effectUsesExternalBlocks:true}));
-  return applyAssetPackage(core,project,edits,{...Object.fromEntries(Object.entries(sourceFiles).map(([k,v])=>[referenceFolder+'/'+k,v])),[locator]:source},identifier);
+  if(block)return importBlock(core,project,name,bytes);
+  const locator=availableAssetPath(project,'ref_asset_scripts/'+name),identifier=nativeId('script');
+  const row={modelName:'script',identifier,name:locator.split('/').pop(),assetDataHash:bytesToHex(md5(bytes)),isExternalAsset:true,
+    excludeDuringExport:false,excludeFromPackage:false,referenceLocator:{path:locator,pathType:'relative_to_project'}};
+  const edits=[nativeSection(project,'scripts_model',[row])];
+  if(scope.manifest)edits.push(change(scope.manifest,{effectUsesJavaScript:true,effectUsesJavaScriptScripting:true,...(/\.ts$/i.test(name)?{effectUsesTypeScript:true}:{})}));
+  return applyAssetPackage(core,project,edits,{[locator]:bytes},identifier);
 }
 
 export interface TextureFrame {png:Uint8Array;width:number;height:number;colors:number;alpha:boolean;entropy:number}

@@ -12,7 +12,7 @@ const sceneGlyphs: readonly [string, ...string[]][] = [
   ['rectangle', 'rectangle'], ['canvas', 'composition', 'canvas', 'twodstack'], ['particle-system', 'particlesystem','emitter'],
   ['speaker', 'audiosource', 'audiospatialemitter'], ['skeleton', 'skeleton'], ['joint', 'joint'],
   ['null_object', 'nullobject', 'remoteobject', 'capturedobject'], ['text', '2dtext', 'twodtext', 'textextrusion'],
-  ['block', 'blockscene'], ['block-asset', 'blockroot'], ['avatar', 'avatar'], ['vector_asset', 'vectorobject'],
+  ['block', 'blockscene','blocksceneobject'], ['block-asset', 'blockroot','blockrootobject'], ['avatar', 'avatar'], ['vector_asset', 'vectorobject'],
   ['unknown_scene_object'],
 ];
 const sceneModelColumns = new Map<string,number>();

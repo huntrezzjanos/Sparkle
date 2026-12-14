@@ -1,4 +1,5 @@
 import type {Project,SceneNode} from './core';
+import {authoredPointRange,pointRangeQuadratic} from './point-light-range';
 
 type Fields=Record<string,unknown>;
 const sceneLights=new Set(['ambient_light_source_model','directional_light_source_model','point_light_source_model','spot_light_source_model']);
@@ -52,9 +53,18 @@ export function renderSceneLight(host:HTMLElement, project:Project, node:SceneNo
   }
 
   if(node.model==='point_light_source_model'&&typeof data.attenuationDistance==='number'){
-    // Spark stores additional attenuation coefficients. Their edit-time relation
-    // to distance is unresolved, so keep the range visible without writing stale falloff.
-    const range=document.createElement('input');range.type='number';range.readOnly=true;range.value=String(data.attenuationDistance);
-    range.title='Saved point-light range';field('Range',range);
+    // v181's separate source writer still refuses point_light_source_model.
+    const editable=project.versions[0]!==181&&authoredPointRange(project,data)!==undefined&&
+      !!node.identifier&&project.preview.nodes.some(n=>n.id===node.id);
+    const range=document.createElement('input');range.type='number';range.readOnly=!editable;
+    const initial=String(Number(data.attenuationDistance.toPrecision(7)));
+    range.value=initial;range.min='0';range.step='any';
+    range.title=editable?'Point-light range in metres':'Saved point-light range';
+    if(editable)range.onchange=()=>{
+      const value=range.valueAsNumber;
+      if(pointRangeQuadratic({...data,attenuationDistance:value})===undefined){range.value=initial;return;}
+      if(value!==Number(initial))edit({attenuationDistance:value});
+    };
+    field('Range',range);
   }
 }

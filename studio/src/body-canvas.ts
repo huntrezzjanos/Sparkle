@@ -29,6 +29,7 @@ export class BodyCanvas {
   }
   private masks=new Set<string>();
   private updatePose:(()=>void)[]=[];
+  private invalidPose=new Set<THREE.Object3D>();
   private restore:(()=>void)[]=[];
   private paint:(()=>void)[]=[];
   private constructor(private project:Project,private core:CompatibilityCore,private groups:Groups,
@@ -60,7 +61,7 @@ export class BodyCanvas {
           const a=angles?.(),b=size?.(),c=pos();
           const ok=finite(c,3)&&(!a||finite(a,3))&&(!b||finite(b,3));
           obj.visible=shown&&ok;
-          if(!ok)return;
+          if(!ok){this.invalidPose.add(obj);return;}
           if(a)q.setFromEuler(new THREE.Euler(...a.map(THREE.MathUtils.degToRad)));else q.copy(savedQ);
           if(b)s.fromArray(b);else s.copy(savedS);
           obj.matrix.compose(t.fromArray(c),q,s);obj.matrixWorldNeedsUpdate=true;
@@ -92,7 +93,19 @@ export class BodyCanvas {
   seek(track:BodyTrack,frame:number){
     this.active=true;
     this.graph.seek(track,frame);
+    this.apply();
+  }
+  present(points:number[],seconds:number,reset=false){
+    this.active=true;
+    this.graph.present(points,seconds,reset);
+    this.apply();
+  }
+  private apply(){
+    this.invalidPose.clear();
     for(const run of this.updatePose)run();
+    // A later visibility patch must not reveal a stale position after a
+    // joint leaves the frame. Hide it before sampling the render-pass mask.
+    for(const obj of this.invalidPose)obj.visible=false;
     for(const apply of this.paint)apply();
   }
   private planeSize(plane:SceneNode){

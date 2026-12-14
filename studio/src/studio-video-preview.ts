@@ -1,9 +1,14 @@
 import {createMirrorTracker, type MirrorFrame, type TrackingProgress} from './mirror-tracker';
 import {recordingTrackers} from './simulation-tracker';
+import {createLiveBody} from './live-body';
+import {swapBodySides} from './body-ports';
 
 export interface VideoPreviewFrame {
   image: HTMLCanvasElement;
   mesh: MirrorFrame['mesh'];
+  body?: number[];
+  hands?: number[];
+  discontinuity?: boolean;
   seconds: number;
   clock: 'decoder' | 'position';
 }
@@ -18,6 +23,8 @@ export class VideoPreview {
   private displayPixels = this.display.getContext('2d')!;
   private tracker?: ReturnType<typeof createMirrorTracker>;
   private trackerReady?: Promise<void>;
+  private poses?: ReturnType<typeof createLiveBody>;
+  private handDetector?: ReturnType<typeof createLiveBody>;
   private readonly objectUrl?: string;
   private readonly stream?: MediaStream;
   private readonly loaded: Promise<void>;
@@ -38,7 +45,7 @@ export class VideoPreview {
   private keepPresentedFrame = false;
   private resetHistory = true;
 
-  constructor(file: File|string|MediaStream, private requirements: () => {face: boolean; eyes: boolean},
+  constructor(file: File|string|MediaStream, private requirements: () => {face: boolean; eyes: boolean;body?:boolean;hands?:boolean;mirror?:boolean},
               private present: (frame: VideoPreviewFrame) => void,
               private changed: (ready: boolean, playing: boolean, seconds: number, duration: number) => void,
               private progress: (state: TrackingProgress) => void, private failed: (error: unknown) => void) {
@@ -107,7 +114,7 @@ export class VideoPreview {
     const version = this.version;
     this.busy = true;
     try {
-      const {face, eyes} = this.requirements();
+      const {face, eyes,body,hands,mirror} = this.requirements();
       const scale = Math.min(1, 480 / Math.max(this.video.videoWidth, this.video.videoHeight));
       const width = Math.max(1, Math.round(this.video.videoWidth * scale));
       const height = Math.max(1, Math.round(this.video.videoHeight * scale));
@@ -115,7 +122,20 @@ export class VideoPreview {
         this.capture.width = width; this.capture.height = height;
         this.display.width = width; this.display.height = height;
       }
+      if(mirror)this.pixels.setTransform(-1,0,0,1,width,0);
       this.pixels.drawImage(this.video, 0, 0, width, height);
+      if(mirror)this.pixels.resetTransform();
+      const discontinuity=this.resetHistory||seconds<(this.previous?.seconds??0);
+      if(!body&&this.poses){this.poses.close();this.poses=undefined;}
+      if(!hands&&this.handDetector){this.handDetector.close();this.handDetector=undefined;}
+      if(body)this.poses??=createLiveBody();
+      if(hands)this.handDetector??=createLiveBody('hands');
+      const [detected,centers]=(body||hands)?await Promise.all([
+        this.poses?.detect(this.capture,seconds,discontinuity),
+        this.handDetector?.detect(this.capture,seconds,discontinuity)
+      ]):[];
+      if(!this.attached||version!==this.version)return;
+      const points=detected&&mirror?swapBodySides(detected):detected;
       let mesh: MirrorFrame['mesh'] = null;
       if (face) {
         this.tracker ??= this.stream ? createMirrorTracker(this.progress) : recordingTrackers.acquire(this.progress);
@@ -123,14 +143,13 @@ export class VideoPreview {
         await this.trackerReady;
         if (!this.attached || version !== this.version) return;
         const rgba = this.pixels.getImageData(0, 0, width, height).data;
-        const discontinuity = this.resetHistory || seconds < (this.previous?.seconds ?? 0);
-        this.resetHistory = false;
         const fit = await this.tracker.frame(width, height, new Uint8Array(rgba.buffer), this.frame++, eyes, discontinuity);
         mesh = fit.mesh;
       }
       if (!this.attached || version !== this.version) return;
       this.displayPixels.drawImage(this.capture, 0, 0);
-      this.previous = {image: this.display, mesh, seconds, clock};
+      this.resetHistory=false;
+      this.previous = {image: this.display, mesh, body:points, hands:centers, discontinuity, seconds, clock};
       this.fittedFace = face; this.fittedEyes = eyes;
       this.present(this.previous);
       this.report();
@@ -148,8 +167,8 @@ export class VideoPreview {
     const version = ++this.version;
     await this.loaded;
     if (this.disposed || !this.attached || version !== this.version) return;
-    const {face, eyes} = this.requirements();
-    if (this.previous && (!face || this.fittedFace) && (!eyes || this.fittedEyes)) {
+    const {face, eyes,body,hands} = this.requirements();
+    if (this.previous && (!face || this.fittedFace) && (!eyes || this.fittedEyes)&&!!body===(this.previous.body!==undefined)&&!!hands===(this.previous.hands!==undefined)) {
       this.present(this.previous); this.report();
     } else this.queue(true);
     if (this.wantsPlay) {
@@ -193,7 +212,7 @@ export class VideoPreview {
     } else {this.seeking = true; this.video.currentTime = target;}
   }
   dispose() {
-    this.disposed = true; this.suspend(); this.tracker?.close();
+    this.disposed = true; this.suspend(); this.tracker?.close();this.poses?.close();this.handDetector?.close();
     this.cancelLoad?.(); this.stream?.getTracks().forEach(track=>track.stop());
     this.video.srcObject=null;this.video.removeAttribute('src'); this.video.load();
     if(this.objectUrl)URL.revokeObjectURL(this.objectUrl);

@@ -47,7 +47,10 @@ void sparkleLitAmbient(const in vec3 light,const in vec3 p,const in vec3 n,const
 #define RE_IndirectDiffuse sparkleLitAmbient
 `;
 
+const lit=new WeakSet<MeshPhongMaterial>();
 export function bindDefaultLighting(material:MeshPhongMaterial,enabled:{value:boolean}){
+  if(lit.has(material))return;
+  lit.add(material);
   const compile=material.onBeforeCompile,key=material.customProgramCacheKey();
   material.onBeforeCompile=function(shader,renderer){
     compile.call(this,shader,renderer);
@@ -58,4 +61,13 @@ export function bindDefaultLighting(material:MeshPhongMaterial,enabled:{value:bo
   };
   material.customProgramCacheKey=()=>key+'|v181-solid-default';
   material.needsUpdate=true;
+}
+
+// A resolved makeup graph replaces the diffuse sampler of a Default material.
+// The compiled scene lacks the source colorEncoding field. Use the same native
+// direct-light stage as the editor for an otherwise solid, lit destination.
+export function bindGraphLighting(target:unknown,enabled:{value:boolean}){
+  const m=target as MeshPhongMaterial;
+  if(m?.isMeshPhongMaterial&&!m.map&&!m.emissiveMap&&!m.normalMap&&!m.alphaMap&&
+     !m.specularMap&&!m.envMap&&!m.bumpMap&&!m.lightMap&&!m.aoMap)bindDefaultLighting(m,enabled);
 }

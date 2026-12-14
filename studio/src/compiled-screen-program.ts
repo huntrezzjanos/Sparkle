@@ -78,7 +78,7 @@ export class CompiledScreenGraph {
 
   hasBaseColorMaterial(id:string){return this.baseColorSinks.has(id);}
 
-  material(id: string, baseColor=false): PatchProgram {
+  material(id: string, baseColor=false, surfacePose=false): PatchProgram {
     const sinks = (baseColor ? this.baseColorSinks : this.sinks).get(id);
     if (sinks?.length !== 1) throw Error('A single compiled diffuse patch connection is required.');
     const terms: PatchTerm[] = [];
@@ -253,6 +253,21 @@ export class CompiledScreenGraph {
             const parts=[...key].map(c=>c==='0'||c==='1'?constant(Number(c),1):add('swizzle',1,[source],undefined,c));
             result=parts.length===1?parts[0]:add('pack',parts.length,parts);
           }else result = add('swizzle', key.length, [source], undefined, key);
+          break;
+        }
+        case 'pointPack': out('point'); result = add('pack',3,[read('x',1),read('y',1),read('z',1)]); break;
+        case 'transformSignal': {
+          // Rotation is measured in radians. Any unit conversion or offset
+          // belongs to the authored graph downstream of this component.
+          const transform=input(node,'transform');
+          if(!surfacePose||!/^rotation[XYZ]$/.test(port)||!matches(transform,'face','transform'))
+            throw Error('Unsupported material transform signal.');
+          const face=input(linked(transform),'face');
+          if(!matches(face,'facePicker','face'))throw Error('Unsupported material face selection.');
+          const picker=linked(face),index=input(picker,'faceIndex');
+          if(!matches(index,'constantScalarSignal','signal')||linked(index).params.value!==0||
+             !matches(input(picker,'data'),'faceTracker','data'))throw Error('Expected the first tracked face.');
+          result=add('faceRotation',1,[],undefined,port.slice(-1).toLowerCase());
           break;
         }
         case '2DPointPack': out('point'); result = add('pack', 2, [read('x',1),read('y',1)]); break;

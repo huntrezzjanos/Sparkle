@@ -5,23 +5,18 @@ import type {TrackedFaceGeometry} from './tracked-face-surface';
 import {eyeTrackingIndices,nativeEyeCenter} from './native-eye-tracking.mjs';
 import rest from './native-eye-rest.json';
 import {trackedMouthOpenness} from './tracked-mouth';
+import {faceGraphs,landmarkSample,eyeOpenness,graphKey} from './face-ports';
+import {transformPort,transformKeys} from './transform-ports';
 
 type Vector=[number,number,number];
-type Patch={identifier:string;modelName:string;templateId?:string;object?:string;objectProperty?:number;
-  variantInfo?:number;variadicInfo?:{input?:number};values?:{port:string;value:{t:string;v:unknown}}[]};
+type Patch={identifier:string;modelName:string;templateId?:string;object?:string;objectProperty?:number|string;
+  variantInfo?:number|string;variadicInfo?:{input?:number};values?:{port:string;value:{t:string;v:unknown}}[]};
 type Wire={fromPatch:string;fromPort:string;toPatch:string;toPort:string};
 type Sample=(positions:ArrayLike<number>)=>Vector;
 type Scalar=(positions:ArrayLike<number>)=>number;
 interface Binding {object:Object3D;read:Sample;scale?:{orientation:Quaternion;position:Vector3;size:Vector3}}
 type Side='left'|'right';
 export interface EyeBinding {object:Object3D;base:Matrix4;position?:Side;rotation?:Side}
-// Socket labels are archived in the original Nose and Forehead patches. The
-// landmark rig's named joints identify the corresponding v181 mesh vertices.
-// Forehead center is a surface approximation (1.6 mm from the rig at rest).
-const vertices:Record<string,Record<string,number>>={
-  'builtin.nose':{'100':239,'101':106,'102':648,'103':12},
-  'builtin.forehead':{'100':347,'101':7}
-};
 
 export function facePositionPatches(project:Project,groups:Map<string,Object3D>,eyes:EyeBinding[]=[]):Binding[]{
   const bindings:Binding[]=[];
@@ -51,17 +46,8 @@ export function facePositionPatches(project:Project,groups:Map<string,Object3D>,
     }
     const wire=(p:Patch,port:string)=>inputs.get(key(p.identifier,port));
     const value=(p:Patch,port:string)=>p.values?.find(v=>String(v.port)===port)?.value;
-    function firstFace(p:Patch,port='1'){
-      const producerWire=wire(p,port),producer=producerWire&&patches.get(producerWire.fromPatch);
-      if(!producerWire||producerWire.fromPort!=='1001'||!producer||producer.modelName!=='producer_patch_model')return false;
-      const tracker=objects.get(producer.object??'');
-      if(tracker?.length!==1||tracker[0].model!=='facetracker'||(JSON.parse(tracker[0].properties_json).faceId??0)!==0)return false;
-      const pickerWire=wire(producer,'100'),picker=pickerWire&&patches.get(pickerWire.fromPatch);
-      if(!pickerWire||pickerWire.fromPort!=='100'||!picker||picker.templateId!=='builtin.facePicker'||wire(picker,'1')!==undefined)return false;
-      if((value(picker,'1')?.v??0)!==0)return false;
-      const finder=wire(picker,'2');
-      return !!finder&&finder.fromPort==='101'&&patches.get(finder.fromPatch)?.templateId==='builtin.faceTracker';
-    }
+    const signals=faceGraphs(project).get(graphKey(scope.document,vp.graphs[0]?.identifier));
+    const firstFace=(p:Patch)=>signals?.landmarks.get(p.identifier)?.slot===0;
     // A wired socket supersedes its serialized default. Duplicate inputs,
     // unknown operators and cycles must leave the original transform alone.
     function scalar(p:Patch,port:string,active:Set<string>):Scalar|undefined{
@@ -75,7 +61,9 @@ export function facePositionPatches(project:Project,groups:Map<string,Object3D>,
       const from=patches.get(edge.fromPatch);
       if(!from||from.modelName!=='template_patch_model'||active.has(from.identifier)||active.size>=32||--budget<0)return;
       const op=from.templateId??'';
-      if(op==='builtin.group.mouthOpen'&&edge.fromPort==='1002'&&firstFace(from,'101'))return trackedMouthOpenness;
+      if(op==='builtin.group.mouthOpen'&&edge.fromPort==='1002'&&firstFace(from))return trackedMouthOpenness;
+      if(op==='builtin.eye'&&['105','111'].includes(edge.fromPort)&&firstFace(from))
+        return xyz=>eyeOpenness(edge.fromPort==='105'?'left':'right',xyz);
       if(edge.fromPort!=='100'||from.variantInfo!==0||from.variadicInfo?.input!==2||
         !['builtin.variadicMathMul','builtin.variadicMathAdd','builtin.variadicMathSub'].includes(op))return;
       active.add(from.identifier);
@@ -88,8 +76,8 @@ export function facePositionPatches(project:Project,groups:Map<string,Object3D>,
     function expression(edge:Wire,active:Set<string>):Sample|undefined{
       const p=patches.get(edge.fromPatch);
       if(!p||p.modelName!=='template_patch_model'||active.has(p.identifier)||active.size>=32||--budget<0)return;
-      const op=p.templateId??'',index=vertices[op]?.[String(edge.fromPort)];
-      if(op==='builtin.group.pack'&&p.variantInfo===14&&edge.fromPort==='100'){
+      const op=p.templateId??'',sample=landmarkSample(op,String(edge.fromPort));
+      if(op==='builtin.group.pack'&&(p.variantInfo===14||p.variantInfo==='vec3')&&edge.fromPort==='100'){
         active.add(p.identifier);
         const x=scalar(p,'1',active),y=scalar(p,'2',active),z=scalar(p,'3',active);
         active.delete(p.identifier);
@@ -100,10 +88,7 @@ export function facePositionPatches(project:Project,groups:Map<string,Object3D>,
         const saved=value(p,'1');
         if(saved?.t==='vec3'&&Array.isArray(saved.v)&&saved.v.length===3&&saved.v.every(Number.isFinite))return ()=>saved.v as Vector;
       }
-      if(index!==undefined){
-        if(!firstFace(p))return;
-        return xyz=>[xyz[index*3],xyz[index*3+1],xyz[index*3+2]];
-      }
+      if(sample)return firstFace(p)?sample:undefined;
       if(String(edge.fromPort)!=='100'||p.variantInfo!==5||p.variadicInfo?.input!==2||
          !['builtin.variadicMathAdd','builtin.variadicMathSub','builtin.variadicMathMul'].includes(op))return;
       active.add(p.identifier);
@@ -123,8 +108,12 @@ export function facePositionPatches(project:Project,groups:Map<string,Object3D>,
       };
     }
     const writers=new Map<string,Patch[]>();
-    for(const p of patches.values())if(p.modelName==='consumer_patch_model'&&(p.objectProperty===1||p.objectProperty===2||p.objectProperty===3)&&p.object&&wire(p,'101')!==undefined){
-      const k=key(p.object,String(p.objectProperty)),list=writers.get(k)??[];list.push(p);writers.set(k,list);
+    for(const p of patches.values())if(p.modelName==='consumer_patch_model'&&p.object&&wire(p,'101')!==undefined){
+      const field=transformPort(p);
+      const property=field?transformKeys.indexOf(field)+1:p.objectProperty;
+      if(property!==1&&property!==2&&property!==3)continue;
+      const k=key(p.object,String(property)),list=writers.get(k)??[];
+      list.push({...p,objectProperty:property,variantInfo:field?10:p.variantInfo});writers.set(k,list);
     }
     for(const sinks of writers.values()){
       const sink=sinks[0],rows=objects.get(sink.object!);
@@ -142,7 +131,7 @@ export function facePositionPatches(project:Project,groups:Map<string,Object3D>,
         continue;
       }
       if(sink.objectProperty!==1&&!(sink.objectProperty===2&&sink.variantInfo===10&&
-        ['3_d_object_instance_model','block_scene_model','sceneObject'].includes(rows[0].model)))continue;
+        ['3_d_object_instance_model','block_scene_model','sceneObject','plane'].includes(rows[0].model)))continue;
       budget=1024;
       const read=input&&expression(input,new Set());
       if(!read)continue;

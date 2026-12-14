@@ -1,47 +1,26 @@
 import type {CompatibilityCore,Project,SceneNode} from './core';
-import {packagedBlockDefinition} from './legacy-block-scale';
-import {applyAssetPackage} from './native-asset-package';
+import {modernInputs,editModernInput} from './modern-block-inputs';
+import {legacyInputs,editLegacyInput} from './legacy-block-inputs';
 import {check,inspectorRow,inspectorSection,scalar} from './source-inspector-fields';
 import type {AuthoredChange} from './spark-authoring';
 
 const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
-const tags=['double','vec2','vec3','vec4','bool'];
 
 export function renderBlockInputs(host:HTMLElement,core:CompatibilityCore,project:Project,node:SceneNode,apply:(change:()=>AuthoredChange)=>void){
-  if(node.model!=='block_scene_model'||!node.identifier)return;
-  const definition=packagedBlockDefinition(project,core,node);
-  if(!definition?.isBlockDocument)return;
-  let groups=[definition];
-  for(const model of ['scene','block_root_object_model','block_inputs_model']){
-    groups=groups.flatMap(g=>(g.children??[]).filter(child=>child.modelName===model));
-    if(groups.length!==1)return;
-  }
-  const ports=groups[0].children??[],overrides=JSON.parse(node.properties_json).customPortValues;
-  if(overrides!==undefined&&(!overrides||typeof overrides!=='object'||Array.isArray(overrides)))return;
   let section:HTMLElement|undefined;
-  for(const port of ports){
-    const {identifier,name,defaultValue}=port;
-    if(port.modelName!=='block_port_model'||!identifier?.startsWith('block_port_model:')||!name||
-        ports.some(p=>p!==port&&p.identifier===identifier)||defaultValue?.type===undefined)continue;
-    const type=defaultValue.type,tag=tags[type],key=identifier.replace('block_port_model:','block_input_port_model:');
-    const saved=overrides?.[key],value=saved?saved.v:defaultValue.value;
-    const info=port.children?.find(n=>n.modelName==='port_value_type_info_model');
-    if(!tag||info?.type!==type||(saved&&saved.t!==tag))continue;
+  function control(name:string,type:number,value:unknown,info:{minimumValue?:{value?:unknown};maximumValue?:{value?:unknown};rawSubtype?:number},slider:boolean,write:(v:unknown)=>void,locked=false){
     const vector=Array.isArray(value)&&type>=1&&type<=3&&value.length===type+1&&value.every(finite);
-    if(!(type===0&&finite(value)||type===4&&typeof value==='boolean'||vector))continue;
+    if(!(type===0&&finite(value)||type===4&&typeof value==='boolean'||vector))return;
     const panel=section??=inspectorSection(host,'Inputs');
-    const write=(v:unknown)=>apply(()=>{
-      const patch={[key]:{t:tag,v}};
-      const change=overrides?{pointer:node.pointer+'/customPortValues',properties_json:JSON.stringify(patch)}:
-        {pointer:node.pointer,properties_json:JSON.stringify({customPortValues:patch})};
-      return applyAssetPackage(core,project,[{document:node.document,...change}],{},node.identifier!);
-    });
-    if(type===4){check(panel,name,value,write);continue;}
+    if(locked){
+      const label=document.createElement('span');label.textContent='Read only';label.title='Connected to a patch or inconsistent with the stored signal.';
+      inspectorRow(panel,name,label);return;
+    }
+    if(type===4){check(panel,name,value,write);return;}
     if(type===0){
       const lo=info.minimumValue?.value,hi=info.maximumValue?.value;
-      const style=port.children?.find(n=>n.modelName==='port_widget_style_info_model')?.widgetStyle;
-      scalar(panel,name,value,write,{min:finite(lo)?lo:undefined,max:finite(hi)?hi:undefined,slider:style===2});
-      continue;
+      scalar(panel,name,value,write,{min:finite(lo)?lo:undefined,max:finite(hi)?hi:undefined,slider});
+      return;
     }
     const v=value as number[],color=type===3&&info.rawSubtype===1;
     if(color&&v.slice(0,3).every(c=>c>=0&&c<=1)){
@@ -53,5 +32,17 @@ export function renderBlockInputs(host:HTMLElement,core:CompatibilityCore,projec
     }else{
       v.forEach((c,i)=>scalar(panel,name+' '+'XYZW'[i],c,newValue=>write(v.map((old,j)=>i===j?newValue:old))));
     }
+  }
+  if(node.model==='block_scene_object_model'){
+    for(const row of legacyInputs(project,node)){
+      control(row.port.name,row.current.type,row.current.value,row.info,row.slider,
+        value=>apply(()=>editLegacyInput(core,project,row,value)),row.locked);
+    }
+    return;
+  }
+  if(node.model!=='block_scene_model'||!node.identifier)return;
+  for(const row of modernInputs(core,project,node)){
+    control(row.name,row.current.type,row.sourceValue,row.info,row.slider,
+      value=>apply(()=>editModernInput(core,project,row,value)),row.locked);
   }
 }

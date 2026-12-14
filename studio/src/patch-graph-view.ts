@@ -1,9 +1,13 @@
 import {currentPatchProgram} from './current-patch-program';
 import {bodyPorts,isBodyNode} from './body-ports';
-import type {Project,SceneNode} from './core';
+import {facePorts,faceProducerPorts,faceOp,faceVertices} from './face-ports';
+import type {CompatibilityCore,Project,SceneNode} from './core';
+import {blockPatchPorts} from './block-patch-ports';
+import {sameLegacySignal,legacySignalName} from './legacy-patch-wire';
 import portSchema from './modern-port-schema.json';
 import patchCatalog from './patch-catalog.json';
 import {patchGridPosition,patchGridStep} from './patch-grid';
+import {vectorPortRows,transformPort} from './transform-ports';
 
 type Position={x:number;y:number};
 export type PatchPort={id:string;label:string;kind:number|string;subtype:number;input:boolean;row:number;enabled:boolean;types:string[]};
@@ -32,6 +36,8 @@ const cardHeight=(p:Patch)=>Math.max(HEIGHT,...(p.ports??[]).map(port=>portY(por
 function cardWidth(p:Patch){
   if(!p.ports?.length)return WIDTH;
   if(isBodyNode(p.node))return 224;
+  if(faceOp(p.node)==='builtin.eye')return 314;
+  if(faceVertices[faceOp(p.node)??''])return 232;
   const column=(input:boolean)=>Math.max(0,...p.ports!.filter(port=>port.input===input).map(port=>port.label.length));
   return Math.min(230,Math.max(112,p.node.name.length*7+28,(column(true)+column(false))*6+38));
 }
@@ -112,10 +118,14 @@ export function scriptVariableTypes(value:unknown):string[]{
   if(value==='boolean')return ['bool'];
   return [];
 }
-function modernPortRecords(project:Project,node:SceneNode):Array<{tag:string;name:string;direction:string;types:string[]}>{
+function modernPortRecords(project:Project,node:SceneNode,core?:CompatibilityCore):Array<{tag:string;name:string;direction:string;types:string[]}>{
   if(!node.identifier)return [];
   const modern=modernDocument(project,node.document);if(!modern)return [];
   const {vp}=modern,patch=modern.patches.get(node.identifier);if(!patch)return [];
+  const block=core&&blockPatchPorts(core,project,node,patch);
+  if(block)return block;
+  const vector=vectorPortRows(patch);
+  if(vector&&(!transformPort(patch)||project.nodes.some(n=>modern.objectDocuments.has(n.document)&&n.identifier===patch.object)))return vector;
   if(patch.modelName==='script_read_variable_patch_model'){
     const object=typeof patch.object==='string'?patch.object:'';
     const variables=typeof patch.variables==='string'?patch.variables:object;
@@ -139,6 +149,8 @@ function modernPortRecords(project:Project,node:SceneNode):Array<{tag:string;nam
     const object=objects.length===1?objects[0]:undefined;
     if(object){family=patch.modelName==='producer_patch_model'?'producer':'consumer';key=family==='consumer'?object.model+':'+String(patch.objectProperty??''):object.model;}
   }
+  if(family==='producer'&&key==='facetracker')return faceProducerPorts;
+  if(family==='template'&&facePorts.has(key))return facePorts.get(key)!;
   const records=family==='template'&&bodyPorts.has(key)?bodyPorts.get(key):family?PORT_SCHEMA.entries[family]?.[key]:undefined;
   const native=Object.entries(records??{}).map(([tag,record])=>{
     // The v171/v181 stock Sticker templates use Option Sender variant 2 as a
@@ -188,8 +200,8 @@ function modernPortRecords(project:Project,node:SceneNode):Array<{tag:string;nam
   }
   return native;
 }
-export function modernPatchPorts(project:Project,node:SceneNode):PatchPort[]{
-  const rows=modernPortRecords(project,node),counts={input:0,output:0};
+export function modernPatchPorts(project:Project,node:SceneNode,core?:CompatibilityCore):PatchPort[]{
+  const rows=modernPortRecords(project,node,core),counts={input:0,output:0};
   return rows.map(record=>{
     const input=record.direction==='input';const side=input?'input':'output';
     return {id:record.tag,label:record.name||`${input?'Input':'Output'} ${record.tag}`,kind:record.types[0]??'unknown',subtype:0,input,
@@ -202,15 +214,24 @@ export function modernPatchValues(project:Project,node:SceneNode):PatchValue[]{
   const patch=modern.patches.get(node.identifier);if(!patch)return [];
   if(patch.modelName==='patch_group_model'){
     const inputs=new Set((Array.isArray(patch.inputPorts)?patch.inputPorts:[]).filter((id):id is string=>typeof id==='string'));
-    return rows(modern.vp.ports).filter(port=>inputs.has(String(port.identifier))&&typeof port.portTag==='string'&&isObject(port.defaultValue)&&
-      typeof port.defaultValue.t==='string'&&'v' in port.defaultValue).map(port=>({port:String(port.portTag),value:port.defaultValue as {t:string;v:unknown}}));
+    // The definition default is shared by all instances. Prefer a saved
+    // per-instance constant, including when a connected input is unplugged.
+    return rows(modern.vp.ports).flatMap(port=>{
+      if(!inputs.has(String(port.identifier))||typeof port.portTag!=='string'||port.modelName!=='patch_input_port_model')return [];
+      const overrides=rows(patch.values).filter(item=>String(item.port)===port.portTag);
+      if(overrides.length>1)return [];
+      const v=overrides.length?overrides[0].value:port.defaultValue;
+      if(!isObject(v)||typeof v.t!=='string'||!('v' in v))return [];
+      return [{port:port.portTag,value:{t:v.t,v:v.v}}];
+    });
   }
   const properties=JSON.parse(node.properties_json) as JsonObject;
   const values=rows(properties.values).filter(item=>typeof item.port==='string'||typeof item.port==='number').filter(item=>isObject(item.value)&&
     typeof item.value.t==='string'&&'v' in item.value).map(item=>({port:String(item.port),value:item.value as {t:string;v:unknown}}));
-  if(patch.templateId==='builtin.bodySelect'&&!values.some(v=>v.port==='2')&&
-      !rows(modern.vp.connections).some(w=>w.toPatch===patch.identifier&&String(w.toPort)==='2')){
-    values.unshift({port:'2',value:{t:'int',v:0}});
+  const index=patch.templateId==='builtin.bodySelect'?'2':patch.templateId==='builtin.facePicker'?'1':undefined;
+  if(index&&!values.some(v=>v.port===index)&&
+      !rows(modern.vp.connections).some(w=>w.toPatch===patch.identifier&&String(w.toPort)===index)){
+    values.unshift({port:index,value:{t:'int',v:0}});
   }
   if(patch.templateId==='builtin.tapGesture'&&!values.some(v=>v.port==='1')&&
       !rows(modern.vp.connections).some(w=>w.toPatch===patch.identifier&&String(w.toPort)==='1')){
@@ -220,7 +241,8 @@ export function modernPatchValues(project:Project,node:SceneNode):PatchValue[]{
 }
 function portFor(patch:Patch,id:string,input:boolean):Port|undefined{return patch.ports?.find(port=>port.id===id&&port.input===input)}
 function socketKey(patch:Patch,port:Port):string{return (patch.node.identifier??patch.node.id)+'\0'+port.id}
-function collectGraphs(project:Project):Graph[]{
+const isGroupBoundary=(patch:Patch)=>patch.node.model==='patch_input_ports_model'||patch.node.model==='patch_output_ports_model';
+export function collectGraphs(project:Project,core:CompatibilityCore):Graph[]{
   const cached=GRAPH_CACHE.get(project);if(cached)return cached;
   const candidates=new Set(project.nodes.filter(node=>node.category==='patch').map(node=>node.document));
   for(const root of project.nodes)if(root.model==='document'&&root.pointer==='')candidates.add(root.document);
@@ -239,10 +261,10 @@ function collectGraphs(project:Project):Graph[]{
         const node=byLocation.get(document+'#'+pointer+'/patches/'+index);if(!node)return;
         const position=parsePosition(JSON.parse(node.properties_json).position);
         const model=JSON.parse(node.properties_json).modelName;
-        const style=model==='producer_patch_model'?'asset':model==='consumer_patch_model'?'consumer':undefined;
+        const style=model==='producer_patch_model'?'asset':model==='consumer_patch_model'||model==='block_input_patch_model'?'consumer':undefined;
         const templateId=JSON.parse(node.properties_json).templateId;
         const patch:Patch={node,position:position||{x:0,y:0},savedPosition:!!position,style,
-          ...(isModern?{ports:modernPatchPorts(project,node),addVariadicInput:isVariadicMathTemplate(templateId)}:{})};patches.push(patch);
+          ...(isModern?{ports:modernPatchPorts(project,node,core),addVariadicInput:isVariadicMathTemplate(templateId)}:{})};patches.push(patch);
         if(node.identifier&&!byIdentifier.has(node.identifier))byIdentifier.set(node.identifier,patch);
       });
       const placed=patches.filter(patch=>patch.savedPosition);
@@ -324,7 +346,20 @@ function collectGraphs(project:Project):Graph[]{
     if(owner.model!=='patch_model')continue;
     const group=nested(owner,'patches_model'),edges=nested(owner,'connections_model');
     if(!group||!edges)continue;
-    const patches:Patch[]=[],byIdentifier=new Map<string,Patch>(),allPorts=new Map<string,Port>();
+    const patches:Patch[]=[],byIdentifier=new Map<string,Patch>(),allPorts=new Map<string,Port>(),hidden=new Set<string>();
+    function addPorts(patch:Patch,ports:SceneNode,input:boolean){
+      for(const port of children.get(ports.id)??[]){
+        if(!port.identifier)continue;
+        const info=nested(port,'port_value_type_info_model'),meta=nested(port,'port_metadata_model');
+        if(!info||!meta)continue;
+        const m=JSON.parse(meta.properties_json),t=JSON.parse(info.properties_json);
+        if(m.hidden===true||m.hiddenConnection===true){hidden.add(port.identifier);continue;}
+        const type=legacySignalName(t.type,t.rawSubtype);
+        const entry:Port={id:port.identifier,input,row:patch.ports!.filter(p=>p.input===input).length,kind:t.type,subtype:t.rawSubtype,enabled:true,types:type?[type]:[],
+          label:port.name!==port.model?port.name:String(m.portName??'')};
+        patch.ports!.push(entry);allPorts.set(entry.id,entry);
+      }
+    }
     for(const node of children.get(group.id)??[]){
       if(node.model!=='patch_model'||!node.identifier)continue;
       const metadata=nested(node,'patch_metadata_model');
@@ -335,26 +370,34 @@ function collectGraphs(project:Project):Graph[]{
       patches.push(patch);byIdentifier.set(node.identifier,patch);
       for(const kind of ['patch_input_ports_model','patch_output_ports_model']){
         const ports=nested(node,kind);if(!ports)continue;
-        let row=0;
-        for(const port of children.get(ports.id)??[]){
-          if(!port.identifier)continue;
-          const info=nested(port,'port_value_type_info_model'),meta=nested(port,'port_metadata_model');
-          if(!info||!meta)continue;
-          const m=JSON.parse(meta.properties_json),t=JSON.parse(info.properties_json);
-          if(m.hidden===true||m.hiddenConnection===true)continue;
-          const entry:Port={id:port.identifier,input:kind==='patch_input_ports_model',row:row++,kind:t.type,subtype:t.rawSubtype,enabled:true,types:[],
-            label:port.name!==port.model?port.name:String(m.portName??'')};
-          patch.ports!.push(entry);allPorts.set(entry.id,entry);
-        }
+        addPorts(patch,ports,kind==='patch_input_ports_model');
       }
     }
-    if(!patches.length)continue;
+    if(!patches.length&&!(children.get(edges.id)?.length))continue;
+    // These are the two sides of the enclosing patch. Their display positions
+    // are local to this view. Wires retain the parent patch's actual UUID.
+    const boundary=(input:boolean)=>{
+      const ports=nested(owner,input?'patch_input_ports_model':'patch_output_ports_model');
+      if(!ports||!owner.identifier)return;
+      const node={...ports,identifier:owner.identifier,name:input?'Group Inputs':'Group Outputs'};
+      const position={x:0,y:patches.length?Math.min(...patches.map(p=>p.position.y)):0};
+      const patch:Patch={node,position,savedPosition:false,style:input?'producer':'consumer',ports:[]};
+      addPorts(patch,ports,!input);
+      if(!patch.ports!.length)return;
+      position.x=input?Math.min(0,...patches.map(p=>p.position.x))-cardWidth(patch)-80:
+        Math.max(0,...patches.map(p=>p.position.x+cardWidth(p)))+80;
+      patches.push(patch);return patch;
+    };
+    const inputs=boundary(true),outputs=boundary(false);
     const links:Link[]=[];let unresolved=0;
     for(const node of children.get(edges.id)??[]){
-      const data=JSON.parse(node.properties_json),from=byIdentifier.get(data.fromPatch),to=byIdentifier.get(data.toPatch);
+      const data=JSON.parse(node.properties_json);
+      if(hidden.has(data.fromPort)||hidden.has(data.toPort))continue;
+      const from=data.fromPatch===owner.identifier?inputs:byIdentifier.get(data.fromPatch);
+      const to=data.toPatch===owner.identifier?outputs:byIdentifier.get(data.toPatch);
       if(!from||!to){unresolved++;continue;}
       const sourcePort=allPorts.get(data.fromPort),targetPort=allPorts.get(data.toPort);
-      links.push({from,to,fromPort:sourcePort?.label??String(data.fromPort),toPort:targetPort?.label??String(data.toPort),sourcePort,targetPort});
+      links.push({from,to,fromPort:String(data.fromPort),toPort:String(data.toPort),sourcePort,targetPort});
     }
     const parent=owner.parent?byId.get(owner.parent):undefined;
     output.push({key:owner.id,document:owner.document,path:owner.pointer,label:parent?.model==='patch_graph_model'?parent.name:owner.name,patches,links,unresolved,connections:edges});
@@ -395,8 +438,8 @@ function edgePath(link:Link):string{
 export function renderPatchGraph(project:Project,selector:HTMLSelectElement,canvas:SVGSVGElement,count:HTMLElement,note:HTMLElement,
   selectedId:string,onSelect:(id:string)=>void,onMove:(id:string,position:[number,number],positionOwner?:string)=>void,
   onWire:(graph:PatchGraphRef,wire:PatchWire)=>void,onDisconnect:(graph:PatchGraphRef,toPatch:string,toPort:string)=>void,
-  onAddVariadicInput:(graph:PatchGraphRef,patch:string)=>void):void{
-  const all=collectGraphs(project);
+  onAddVariadicInput:(graph:PatchGraphRef,patch:string)=>void,core:CompatibilityCore):void{
+  const all=collectGraphs(project,core);
   const nodeCount=all.reduce((total,graph)=>total+graph.patches.length,0),linkCount=all.reduce((total,graph)=>total+graph.links.length,0);
   count.textContent=all.length+' graphs · '+nodeCount.toLocaleString()+' nodes · '+linkCount.toLocaleString()+' links';
   const preferred=selector.value;selector.replaceChildren();
@@ -491,7 +534,18 @@ export function renderPatchGraph(project:Project,selector:HTMLSelectElement,canv
           if(p.id==='100'&&!p.input&&patch.node.model==='template_patch_model'&&JSON.parse(patch.node.properties_json).templateId==='builtin.runtime'){
             const clock=svgElement('text');clock.classList.add('patch-runtime-value');clock.setAttribute('x','8');clock.setAttribute('y',String(y+3));port.append(clock);
           }
-          const hint=svgElement('title');hint.textContent=p.label;port.append(hint);
+          const hint=svgElement('title');
+          const incoming=p.input?graph.links.find(edge=>edge.to===patch&&edge.toPort===p.id):undefined;
+          hint.textContent=p.label+(p.types.length?' · '+p.types.join(' / '):'')+
+            (incoming?' · From '+incoming.from.node.name+' / '+(incoming.sourcePort?.label??incoming.fromPort)+' · Delete to disconnect':'');
+          port.append(hint);
+          const op=faceOp(patch.node);
+          if(!p.input&&op&&(faceVertices[op]||op==='builtin.eye'||op==='builtin.faceTracker'&&p.id==='100'||op==='builtin.group.mouthOpen'&&p.id==='1002')){
+            const value=svgElement('text');value.classList.add('patch-runtime-value','face-readout');
+            value.dataset.motionPort=patch.node.identifier+'/'+p.id;
+            value.setAttribute('x',p.row===0?'40':'8');value.setAttribute('y',String(y+3));
+            value.setAttribute('font-size','10');port.append(value);
+          }
           if(!p.input&&isBodyNode(patch.node)&&['vec2','number'].includes(String(p.kind))){
             const value=svgElement('text');value.classList.add('patch-runtime-value','body-readout');
             value.dataset.motionPort=patch.node.identifier+'/'+p.id;
@@ -542,7 +596,7 @@ export function renderPatchGraph(project:Project,selector:HTMLSelectElement,canv
       const src=output&&endpoints.get(output);if(!src)return;
       stopWire();
       const matches=typeof src.port.kind==='number'&&typeof dest.port.kind==='number'
-        ?src.port.kind===dest.port.kind&&(src.port.kind!==4||src.port.subtype===dest.port.subtype)
+        ?sameLegacySignal(src.port.kind,src.port.subtype,dest.port.kind,dest.port.subtype)
         :src.port.types.some(a=>a==='auto'||a==='any'||dest.port.types.some(b=>b==='auto'||b==='any'||normalized(a)===normalized(b)));
       if(!matches){
         note.textContent='These ports have different signal types.';return;
@@ -571,6 +625,7 @@ export function renderPatchGraph(project:Project,selector:HTMLSelectElement,canv
         return;
       }
       const patch=graph.patches.find(item=>item.node.id===id),point=svgPoint(event);if(!patch||!point)return;
+      if(isGroupBoundary(patch)){event.preventDefault();onSelect(id);return;}
       event.preventDefault();try{canvas.setPointerCapture(event.pointerId);}catch{}
       drag={id,group,start:point,origin:{...patch.position},current:{...patch.position},moved:false};
     };
@@ -625,6 +680,12 @@ export function renderPatchGraph(project:Project,selector:HTMLSelectElement,canv
         return;
       }
       const idPort=socket(target);if(idPort){
+        if((event.key==='Delete'||event.key==='Backspace')&&(graph.modernOwner||graph.connections)&&idPort.port.input&&idPort.patch.node.identifier&&
+           graph.links.some(edge=>edge.to===idPort.patch&&edge.toPort===idPort.port.id)){
+          event.preventDefault();stopWire();
+          onDisconnect({document:graph.document,modernOwner:graph.modernOwner,connections:graph.connections},idPort.patch.node.identifier,idPort.port.id);
+          return;
+        }
         if(event.key==='Enter'||event.key===' '){event.preventDefault();pickPort(idPort);}
         return;
       }
@@ -633,6 +694,7 @@ export function renderPatchGraph(project:Project,selector:HTMLSelectElement,canv
       const deltas:Record<string,[number,number]>={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
       const delta=deltas[event.key];if(!delta)return;event.preventDefault();
       const patch=graph.patches.find(item=>item.node.id===id);if(!patch)return;
+      if(isGroupBoundary(patch))return;
       const snap=viewport.closest<HTMLElement>('#patch-editor')?.dataset.snap==='true';
       const step=snap?patchGridStep*(event.shiftKey?5:1):event.shiftKey?25:5;
       onMove(id,patchGridPosition(patch.position.x+delta[0]*step,patch.position.y+delta[1]*step),patch.positionOwner?.id);

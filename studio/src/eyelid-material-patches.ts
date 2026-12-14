@@ -5,7 +5,7 @@ import {indexLegacyPorts} from './legacy-ports';
 type Side='left'|'right';
 type Rgba=[number,number,number,number];
 type Signal={from:Rgba;to:Rgba;side:Side};
-const eyeVertices={left:[74,119,156,160],right:[616,661,698,702]} as const;
+import {eyeOpenness} from './face-ports';
 const prefix='builtin.';
 const slot='shaders.baseColorTextureSlot';
 const vector=(value:unknown):value is Rgba=>Array.isArray(value)&&value.length===4&&value.every(Number.isFinite);
@@ -85,11 +85,9 @@ export function eyelidMaterialPatches(project:Project,objects:Object3D){
     count:bindings.length,
     update(positions:ArrayLike<number>){
       if(positions.length!==1293*3)return;
-      const distance=(a:number,b:number)=>Math.hypot(...[0,1,2].map(axis=>positions[a*3+axis]-positions[b*3+axis]));
       for(const {material,signal,rgb,opacity} of bindings){
-        const [outer,inner,upper,lower]=eyeVertices[signal.side],width=distance(outer,inner);
-        if(!Number.isFinite(width)||width<1e-6)continue;
-        const amount=Math.min(1,Math.max(0,(distance(upper,lower)/width-.06)/.30));
+        const amount=eyeOpenness(signal.side,positions);
+        if(!Number.isFinite(amount))continue;
         const rgba=signal.from.map((n,i)=>n+(signal.to[i]-n)*amount);
         material.color.setRGB(rgb[0]*rgba[0],rgb[1]*rgba[1],rgb[2]*rgba[2]);
         material.opacity=opacity*rgba[3];

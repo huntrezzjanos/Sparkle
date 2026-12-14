@@ -16,7 +16,7 @@ const particleSinks=new Set(['particleSystemBirthrate','particleSystemBirthrateD
   'particleSystemInitialVelocityMagnitude','particleSystemInitialVelocityMagnitudeDelta']);
 const consumers=new WeakMap<Project,Map<string,SceneNode[]>>();
 
-export function legacyScreenProgram(project:Project,material:SceneNode){
+export function legacyScreenProgram(project:Project,material:SceneNode,surfacePose=false){
   let indexed=consumers.get(project);
   if(!indexed){
     indexed=new Map();
@@ -37,13 +37,14 @@ export function legacyScreenProgram(project:Project,material:SceneNode){
   let graph:SceneNode|undefined=sinks[0];
   while(graph&&graph.model!=='patch_graph_model')graph=byId.get(graph.parent??'');
   if(!graph)throw Error('Missing editable patch graph.');
-  const {components}=translateLegacyGraph(project,graph,[{sink:sinks[0],material}],false);
+  const {components}=translateLegacyGraph(project,graph,[{sink:sinks[0],material}],'material');
   const textures=nodes.filter(n=>n.model==='cameraTexture'||n.model==='texture').map(n=>JSON.parse(n.properties_json));
-  return new CompiledScreenGraph({children:[...textures,...components]}).material(material.identifier!);
+  return new CompiledScreenGraph({children:[...textures,...components]}).material(material.identifier!,false,surfacePose);
 }
 
 export function legacyNativeComponents(project:Project,graph:SceneNode,scriptOutputs:ReadonlySet<string>=new Set(),
-    scriptTriggers:ReadonlySet<string>=new Set()){
+    scriptTriggers:ReadonlySet<string>=new Set(),scriptBooleans:ReadonlySet<string>=new Set(),
+    scalarInputs:ReadonlySet<string>=new Set()){
   const nodes=project.nodes.filter(n=>n.document===graph.document);
   const materials=new Map(nodes.filter(n=>['defaultMaterial','metallicRoughnessPbrMaterial'].includes(n.model)).map(n=>[n.identifier,n]));
   const sinks=nodes.filter(n=>n.model==='patch_model'&&
@@ -66,11 +67,17 @@ export function legacyNativeComponents(project:Project,graph:SceneNode,scriptOut
     }))
       throw Error('Expected a supported texture or transform patch connection.');
   }
-  return translateLegacyGraph(project,graph,sinks,true,scriptOutputs,scriptTriggers).components;
+  return translateLegacyGraph(project,graph,sinks,'native',scriptOutputs,scriptTriggers,scriptBooleans,scalarInputs).components;
 }
 
-function translateLegacyGraph(project:Project,graph:SceneNode,sinks:{sink:SceneNode;material:SceneNode}[],native:boolean,
-    scriptOutputs:ReadonlySet<string>=new Set(),scriptTriggers:ReadonlySet<string>=new Set()){
+export function legacyInstructionComponents(project:Project,graph:SceneNode){
+  return translateLegacyGraph(project,graph,[],'instructions').components;
+}
+
+function translateLegacyGraph(project:Project,graph:SceneNode,sinks:{sink:SceneNode;material:SceneNode}[],mode:'material'|'native'|'instructions',
+    scriptOutputs:ReadonlySet<string>=new Set(),scriptTriggers:ReadonlySet<string>=new Set(),
+    scriptBooleans:ReadonlySet<string>=new Set(),scalarInputs:ReadonlySet<string>=new Set()){
+  const native=mode!=='material';
   const index=indexLegacyPorts(project,graph);
   const {pins,inputs,wires,input}=index;
   const components:object[]=[],emitted=new Set<string>();
@@ -201,11 +208,13 @@ function translateLegacyGraph(project:Project,graph:SceneNode,sinks:{sink:SceneN
           case 'fromScript':{
             const id=literal(owner,1);
             const variable=project.nodes.filter(node=>node.document===graph.document&&node.identifier===id&&
-              node.model==='script_patch_read_variable_model'&&JSON.parse(node.properties_json).type===5);
-            if(variable.length!==1||literal(owner,2)!==0)throw Error('Missing scalar script output.');
+              node.model==='script_patch_read_variable_model');
+            if(variable.length!==1)throw Error('Missing script output.');
             const name=variable[0].name;
-            if(native&&!scriptOutputs.has(name))throw Error('Script output compilation is unavailable.');
-            result=native?emit('fromScript','output',{name,type:'Scalar'},[],origin(owner)):
+            const type=JSON.parse(variable[0].properties_json).type;
+            const bool=native&&type===0&&scriptBooleans.has(name);
+            if((!bool&&(type!==5||native&&!scriptOutputs.has(name)))||literal(owner,2)!==(bool?false:0))throw Error('Script output compilation is unavailable.');
+            result=native?emit('fromScript','output',{name,type:bool?'Boolean':'Scalar'},[],origin(owner)):
               emit('sparkle.scriptScalar','value',{name},[],origin(owner));
             active.delete(pin.id);memo.set(pin.id,result);return result;
           }
@@ -243,6 +252,18 @@ function translateLegacyGraph(project:Project,graph:SceneNode,sinks:{sink:SceneN
     try{const terminal=fixedPin(pin);if(terminal.value?.type===4&&terminal.value.value===false)return terminal;}
     catch{/* The trigger is driven by another component. */}
   }
+  function emitInstruction(node:SceneNode){
+    const enabled=input(node,1),token=input(node,2);
+    emit('instruction','',{},[['enabled',resolve(enabled),enabled],['token',resolve(token),token]],origin(node));
+  }
+  // A simulator prompt only consumes its own connected wires. Compiling a
+  // complete export still checks every other sink and independent operator.
+  if(mode==='instructions'){
+    for(const node of index.patches){
+      if(JSON.parse(node.properties_json).prototype==='builtin.instruction')emitInstruction(node);
+    }
+    return {components};
+  }
   for(const {sink,material} of sinks){
     const pin=input(sink,1);
     const textureSlotName=material.model==='metallicRoughnessPbrMaterial'?'baseColorTexture':'diffuseTexture';
@@ -255,8 +276,7 @@ function translateLegacyGraph(project:Project,graph:SceneNode,sinks:{sink:SceneN
       const fields=JSON.parse(node.properties_json);
       const kind=fields.prototype?.replace(/^builtin\./,'');
       if(kind==='instruction'){
-        const enabled=input(node,1),token=input(node,2);
-        emit('instruction','',{},[['enabled',resolve(enabled),enabled],['token',resolve(token),token]],origin(node));
+        emitInstruction(node);
       }else if(sceneAxes.test(kind)||kind==='sceneObjectHidden'||particleSinks.has(kind)){
         if(particleSinks.has(kind)&&!project.nodes.some(target=>target.document===graph.document&&target.identifier===fields.dataModelIdentifier&&target.model==='emitter'))
           throw Error('Particle patch target is missing.');
@@ -267,10 +287,13 @@ function translateLegacyGraph(project:Project,graph:SceneNode,sinks:{sink:SceneN
         emit(kind,'',{facetrackername:scenePath(fields.dataModelIdentifier)},[['face',resolve(face),face]],origin(node));
       }else if(kind==='toScript'){
         const variables=project.nodes.filter(item=>item.document===graph.document&&item.identifier===fields.dataModelIdentifier&&
-          item.model==='script_patch_write_variable_model'&&JSON.parse(item.properties_json).type===1);
-        if(variables.length!==1||!scriptTriggers.has(variables[0].name))throw Error('Unsupported trigger binding to the script.');
+          item.model==='script_patch_write_variable_model');
+        if(variables.length!==1)throw Error('Unsupported script input.');
+        const type=JSON.parse(variables[0].properties_json).type;
+        const scalar=type===5&&scalarInputs.has(variables[0].name);
+        if(!scalar&&(type!==1||!scriptTriggers.has(variables[0].name)))throw Error('Unsupported input binding to the script.');
         const signal=input(node,100);
-        emit(kind,'',{name:variables[0].name,type:'Trigger'},[['input',resolve(signal),signal]],origin(node));
+        emit(kind,'',{name:variables[0].name,type:scalar?'Scalar':'Trigger'},[['input',resolve(signal),signal]],origin(node));
       }
     }
     // Native compiles unused shader nodes as well as the visible diffuse branch.
@@ -282,7 +305,7 @@ function translateLegacyGraph(project:Project,graph:SceneNode,sinks:{sink:SceneN
         (pin.tag===100&&['builtin.face','builtin.mouthOpen','builtin.transformSignal','builtin.pointPack','builtin.binaryScalarMulOperator','builtin.shaderDerivative'].includes(kind))||
         (pin.tag===100&&kind==='builtin.fromScript'&&scriptOutputs.size))resolve(pin);
     }
-    const containers=new Set(['builtin.group.input','builtin.group.output','builtin.value','builtin.group.texture',
+    const containers=new Set(['builtin.comment','builtin.group.input','builtin.group.output','builtin.value','builtin.group.texture',
       'builtin.group.pack','builtin.group.shaderVectorUnpack','builtin.group.loopAnimation','builtin.group.device','builtin.group.shaderGradientStep',
       'builtin.group.position','builtin.group.rotation','builtin.group.scale','builtin.group.faceTracker','builtin.group.mouthOpen',
       'builtin.group.particleSystemBirthrate','builtin.group.particleSystemScale','builtin.group.particleSystemInitialVelocityMagnitude',

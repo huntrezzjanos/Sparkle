@@ -1,11 +1,11 @@
 import type {Project} from './core';
-import {legacyNativeComponents} from './legacy-screen-program';
+import {instructionLabel} from './compiled-instructions';
+import {legacyInstructionComponents} from './legacy-screen-program';
 
 type Row = Record<string, unknown>;
 const record = (v: unknown): v is Row => !!v && typeof v === 'object' && !Array.isArray(v);
 const rows = (v: unknown): Row[] => Array.isArray(v) ? v.filter(record) : [];
 const text = (v: unknown) => typeof v === 'string' ? v : '';
-const labels = new Map([['tap_to_play','Tap to play'], ['tap_to_start','Tap to start'], ['tap_try_on','Tap to try on'],['tap_to_change','Tap to change']]);
 type Socket = {id: string; port: string};
 type Graph = {
   nodes: Map<string, Row>;
@@ -77,7 +77,7 @@ function rootGraph(project: Project): Graph | undefined {
   } else {
     if(project.nodes.some(n=>n.model==='patch_model'&&n.properties_json.includes(legacy))){
       const graphs=project.nodes.filter(n=>n.model==='patch_graph_model'&&n.document===rootPath);
-      if(graphs.length===1)return compiledGraph({children:[{modelName:'components',children:legacyNativeComponents(project,graphs[0])}]});
+      if(graphs.length===1)return compiledGraph({children:[{modelName:'components',children:legacyInstructionComponents(project,graphs[0])}]});
     }
     if (!project.nodes.some(n=>n.model==='template_patch_model' && n.properties_json.includes(needle))) return;
   }
@@ -125,6 +125,7 @@ export class TapInstruction {
     if(this.action==='flip') this.on=!this.on;
     if(this.action==='on') this.on=true;
     if(this.action==='off') this.on=false;
+    return this.action!=='none';
   }
   static from(project:Project):TapInstruction|undefined {
     try {
@@ -133,9 +134,12 @@ export class TapInstruction {
       const compiled=g.compiled, sinks=[...g.nodes.values()].filter(n=>['builtin.conditionalInstructionComponent','builtin.instruction'].includes(g.kind(n)));
       if(sinks.length!==1) return;
       const sink=sinks[0],legacy=g.kind(sink)==='builtin.instruction';
-      const label=labels.get(text(g.value(sink,legacy?'token':compiled?'option':'2','string')));
+      const label=instructionLabel(g.value(sink,legacy?'token':compiled?'option':'2','string'));
       if(!label) return;
-      let socket=g.input(sink,legacy?'enabled':compiled?'show':'1'), invert=false,deadline:TimeGate|undefined;
+      const enabledPin=legacy?'enabled':compiled?'show':'1';
+      const fixed=g.value(sink,enabledPin,'bool');
+      if(typeof fixed==='boolean')return new TapInstruction(label,fixed,'none');
+      let socket=g.input(sink,enabledPin), invert=false,deadline:TimeGate|undefined;
       const direct=legacy&&timeGate(g,socket);
       if(direct)return new TapInstruction(label,true,'none',direct);
       const and=legacy&&socket?.port==='result'&&g.nodes.get(socket.id);

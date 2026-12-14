@@ -235,10 +235,83 @@ export class CompatibilityCore {
     return this.decodeNativeExport(result);
   }
   async compileEffect(project:Project):Promise<NativeSparkExport>{
+    const result=await this.compileSourceProfiles(project);
     if(!project.preview.compiled_document&&project.source_extension!=='arexport'&&project.versions.length===1&&
-      [66,67,68,73,96,98].includes(project.versions[0])){
+       [171,178,181].includes(project.versions[0])&&project.nodes.some(n=>n.model==='point_light_source_model')){
+      const {restorePointLightProfiles}=await import('./point-light-range');
+      return restorePointLightProfiles(project,result);
+    }
+    return result;
+  }
+  private async compileSourceProfiles(project:Project):Promise<NativeSparkExport>{
+    // Active linked blocks must compile against the original, lossless port
+    // values. Avoid importing and re-saving a temporary shader-free archive.
+    if(!project.preview.compiled_document&&project.source_extension==='arprojpkg'&&project.versions.length===1&&
+       [171,178].includes(project.versions[0])&&project.nodes.some(n=>n.model==='block_scene_model')&&
+       project.nodes.some(n=>n.model==='consumer_patch_model')){
+      const {compileMakeupBlocks}=await import('./makeup-export');
+      const output=await compileMakeupBlocks(this,project);
+      if(output)return output;
+    }
+    try{return await this.compileOriginal(project);}
+    catch(error){
+      if(error instanceof Error&&/^Custom patch asset .+\.arp failed its saved hash check\./i.test(error.message)){
+        const {compileJsonPatchExport}=await import('./detached-shader-export');
+        const output=await compileJsonPatchExport(this,project);
+        if(output)return output;
+      }
+      if(error instanceof Error && /^Source compilation of the populated components_model section is not implemented\./.test(error.message)){
+        const {compileDetachedShaderExport}=await import('./detached-shader-export');
+        const output=await compileDetachedShaderExport(this,project);
+        if(output)return output;
+      }
+      if(!project.preview.compiled_document&&project.source_extension!=='arexport'&&project.versions.length===1&&
+         project.versions[0]===171&&project.nodes.some(n=>n.model==='block_scene_model')){
+        const {compilePassiveBlocks}=await import('./passive-block-export');
+        const output=await compilePassiveBlocks(this,project);
+        if(output)return output;
+      }
+      if(!project.preview.compiled_document&&project.source_extension!=='arexport'&&project.versions.length===1&&
+         project.versions[0]===171&&project.nodes.some(n=>n.model==='sequenceTexture')){
+        const {compileSequenceExport}=await import('./sequence-export');
+        const output=await compileSequenceExport(this,project);
+        if(output)return output;
+      }
+      if(!project.preview.compiled_document&&project.source_extension!=='arexport'&&project.nodes.some(n=>n.model==='handtracker')){
+        const {compileHandScene}=await import('./hand-export');
+        const hand=await compileHandScene(this,project);
+        if(hand)return hand;
+      }
+      if(!project.preview.compiled_document&&project.source_extension!=='arexport'&&
+          project.nodes.some(n=>n.model==='consumer_patch_model'||n.model==='producer_patch_model')&&project.versions.some(v=>v===171||v===181)){
+        const {compileConstantTransforms}=await import('./static-transform-export');
+        const result=await compileConstantTransforms(this,project);
+        if(result)return result;
+        if(project.nodes.some(n=>n.model==='patch_group_model')){
+          const {compileQuickAnimation}=await import('./quick-animation-export');
+          const animated=await compileQuickAnimation(this,project);
+          if(animated)return animated;
+        }
+        const {compileLandmarks}=await import('./landmark-export');
+        const moving=await compileLandmarks(this,project);
+        if(moving)return moving;
+      }
+      throw error;
+    }
+  }
+  private async compileOriginal(project:Project):Promise<NativeSparkExport>{
+    if(!project.preview.compiled_document&&project.source_extension!=='arexport'&&project.versions.length===1&&
+      [66,67,68,73,74,96,98,135].includes(project.versions[0])){
       const {compileLegacyScreenExport}=await import('./legacy-screen-export');
       return compileLegacyScreenExport(this,this.exportNative(project),project.name);
+    }
+    if(!project.preview.compiled_document&&project.source_extension!=='arexport'&&project.versions.length===1&&project.versions[0]===133){
+      const {compileV133}=await import('./legacy-v133-export');
+      return compileV133(this,this.exportNative(project),project.name);
+    }
+    if(!project.preview.compiled_document&&project.source_extension!=='arexport'&&project.versions.length===1&&project.versions[0]===160){
+      const {compileV160}=await import('./legacy-v160-export');
+      return compileV160(this.exportNative(project),project.name);
     }
     if(!project.preview.compiled_document && project.source_extension!=='arexport' && project.versions.includes(161)){
       const {compileLegacyEffect}=await import('./legacy-effect.mjs');
@@ -280,7 +353,13 @@ export class CompatibilityCore {
       if (!editable || !project.versions.some(version => [171,178,181].includes(version))) throw primaryError;
       const saved = this.exportNative(project);
       const {compileSavedProject} = await import('./compile-saved-project');
-      return compileSavedProject(saved, project.name);
+      try{return await compileSavedProject(saved,project.name);}
+      catch(error){
+        if(!(error instanceof Error)||(!/^Native per-profile JPEG texture transcoding is not available for /.test(error.message)&&
+          error.message!=='Source compilation of dependent_texture_model textures is not implemented.'))throw error;
+        const {compileJpegProfiles}=await import('./jpeg-export');
+        return compileJpegProfiles(saved,project.name,compileSavedProject,error);
+      }
     }
   }
   private async compileWithStudioCore(project:Project):Promise<NativeSparkExport>{

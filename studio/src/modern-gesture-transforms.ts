@@ -6,6 +6,7 @@ import {packagedBlockVector,type BlockVectorSignal} from './legacy-block-scale';
 import {connectedVectorProgram} from './modern-diffuse-program';
 import type {PatchProgram} from './patch-material';
 import {PatchSignals} from './patch-signals';
+import {transformPort} from './transform-ports';
 
 type Field='scale'|'rotation'|'position';
 type Triple=[number,number,number];
@@ -21,7 +22,7 @@ const unit=(factor:number,gesture=false):Signal=>({factor,gesture});
 /** Numeric scene outputs share the material graph clock and event rules.
  * Evaluate once per node in dependency order, including scalar broadcasts.
  * A texture, attribute or other GPU-only dependency invalidates this path. */
-function vectorSignal(program:PatchProgram){
+export function vectorSignal(program:PatchProgram,body?:ReadonlyMap<string,number[]>){
   const signals=new PatchSignals(program.terms);
   const slots:number[][]=[],steps:(()=>void)[]=[];
   for(const [id,t] of program.terms.entries()){
@@ -29,6 +30,15 @@ function vectorSignal(program:PatchProgram){
     const out=Array<number>(t.width).fill(0);
     slots.push(out);
     if(t.op==='uv'&&id===0)continue;
+    if(t.op==='recordedBody'&&body&&t.key){
+      const key=t.key;
+      steps.push(()=>{
+        const v=body.get(key);
+        if(v?.length===out.length)for(let i=0;i<out.length;i++)out[i]=v[i];
+        else out.fill(NaN);
+      });
+      continue;
+    }
     if(uniform){
       if(t.width!==1||t.op==='eventInput'&&t.key!=='longPress')return;
       steps.push(()=>{out[0]=uniform.value as number;});
@@ -38,6 +48,16 @@ function vectorSignal(program:PatchProgram){
     const args=t.args!.map(i=>slots[i]);
     if(t.args?.includes(0))return;
     const [a,b,c]=args;
+    if(t.op==='ifElse'){
+      if(a.length!==1||b.length!==out.length||c.length!==out.length)return;
+      steps.push(()=>{const branch=a[0]?b:c;for(let i=0;i<out.length;i++)out[i]=branch[i];});
+      continue;
+    }
+    if(t.op==='swizzle'&&t.width===1&&t.key?.length===1){
+      const i='xyzw'.indexOf(t.key);
+      if(i<0||i>=a.length)return;
+      steps.push(()=>{out[0]=a[i];});continue;
+    }
     if(t.op==='pack'){steps.push(()=>{let k=0;for(const v of args)for(const x of v)out[k++]=x;});continue;}
     const op:((x:number,y:number)=>number)|undefined=t.op==='mul'?(x,y)=>x*y:t.op==='add'?(x,y)=>x+y:
       t.op==='sub'?(x,y)=>x-y:t.op==='div'?(x,y)=>x/y:t.op==='less'?(x,y)=>Number(x<y):
@@ -97,7 +117,7 @@ export function modernGestureTransformRoutes(project:Project,core?:Compatibility
     const sinks=new Map<string,Patch[]>();
     for(const row of patches.values()){
       if(row.modelName!=='consumer_patch_model'||!row.object||!incoming.has(row.identifier))continue;
-      const key=row.object+'|'+row.objectProperty;
+      const key=row.object+'|'+(transformPort(row)??row.objectProperty);
       let rows=sinks.get(key);if(!rows)sinks.set(key,rows=[]);rows.push(row);
     }
     const outputs=new Map<string,BlockVectorSignal|undefined>();
@@ -163,8 +183,8 @@ export function modernGestureTransformRoutes(project:Project,core?:Compatibility
     }
     for(const group of sinks.values()){
       if(group.length!==1)continue;
-      const sink=group[0],field=sink.objectProperty===1?'position':sink.objectProperty===2?'scale':sink.objectProperty===3?'rotation':undefined;
-      if(!field||sink.variantInfo!==10||ambiguous.has(sink.identifier))continue;
+      const sink=group[0],field=transformPort(sink);
+      if(!field||ambiguous.has(sink.identifier))continue;
       const targets=objects.get(sink.object!);
       if(targets?.length!==1||!['sceneObject','block_scene_model','3_d_object_instance_model','plane'].includes(targets[0].model))continue;
       const sinkInputs=incoming.get(sink.identifier)!,writers=sinkInputs.get('101');
@@ -174,6 +194,25 @@ export function modernGestureTransformRoutes(project:Project,core?:Compatibility
       const direct=blockOutput(wire),neutral=field==='scale'?1:0;
       if(direct){routes.push({node:target,field,components:[unit(neutral),unit(neutral),unit(neutral)],block:direct});continue;}
       const op=patches.get(wire.fromPatch);
+      if(core&&op?.modelName==='patch_group_model'&&!ambiguous.has(op.identifier)){
+        // Imported groups can drive each transform independently. Follow the
+        // actual forwarded socket and the current edits, including rewires.
+        try{
+          const value=vectorSignal(connectedVectorProgram(project,core,owner,wire.fromPatch,wire.fromPort));
+          if(value&&!value.signals.handlesGestures&&!value.signals.handlesPan&&!value.signals.handlesTap){
+            routes.push({node:target,field,components:[unit(neutral),unit(neutral),unit(neutral)],block:value.signal});
+            continue;
+          }
+        }catch{/* Keep the authored pose if a group contains unsupported inputs. */}
+      }
+      if(core&&op?.templateId==='builtin.group.pack'&&wire.fromPort==='100'){
+        try{
+          const value=vectorSignal(connectedVectorProgram(project,core,owner,wire.fromPatch,wire.fromPort));
+          if(value&&!value.signals.uniforms.size){
+            routes.push({node:target,field,components:[unit(neutral),unit(neutral),unit(neutral)],block:value.signal});continue;
+          }
+        }catch{/* A gesture or tracked joint needs its own input stream. */}
+      }
       if(core&&field==='scale'&&op?.templateId==='builtin.variadicMathMul'&&op.variantInfo===5&&
           incoming.get(op.identifier)?.size===1&&op.values?.some(v=>v.value.t==='vec3')){
         // A static object parameter can size a vector without a gesture.

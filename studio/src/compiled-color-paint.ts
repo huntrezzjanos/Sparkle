@@ -91,7 +91,8 @@ export function admitCompiledSolidColorPaint(project:Project):void{
     let properties:Record<string,unknown>;
     try{properties=JSON.parse(compiledNode(project,asset.pointer).properties_json);}catch{continue;}
     const textureId=properties.diffuseTextureIdentifier??properties.diffuseTextureName;
-    if(typeof textureId!=='string'||!textureId.startsWith('colorTexture:'))continue;
+    const empty=properties.diffuseTextureIdentifier===undefined&&properties.diffuseTextureName===undefined;
+    if(!empty&&(typeof textureId!=='string'||!textureId.startsWith('colorTexture:')))continue;
     if(properties.blendMode!==undefined&&properties.blendMode!=='alpha')continue;
     const transform=properties.diffuseTextureTransform;
     if(transform&&typeof transform==='object'){
@@ -99,11 +100,12 @@ export function admitCompiledSolidColorPaint(project:Project):void{
       const drifted=(Object.keys(identity) as (keyof typeof identity)[]).some(key=>record[key]!==undefined&&record[key]!==identity[key]);
       if(drifted)continue;
     }
-    const texture=graph.textures.find(item=>item.identifier===textureId&&item.model==='colorTexture');
-    if(!texture)continue;
-    let colorNode:Record<string,unknown>;
-    try{colorNode=JSON.parse(compiledNode(project,texture.pointer).properties_json);}catch{continue;}
-    const color=argb(colorNode.color);
+    let color:ReturnType<typeof argb>=[1,1,1,1];
+    if(!empty){
+      const texture=graph.textures.find(item=>item.identifier===textureId&&item.model==='colorTexture');
+      if(!texture)continue;
+      try{color=argb(JSON.parse(compiledNode(project,texture.pointer).properties_json).color);}catch{continue;}
+    }
     const brightness=authoredNumber(properties.paintBrightness,1);
     const influence=authoredNumber(properties.backgroundInfluence,1);
     const opacity=authoredNumber(properties.opacity??properties.transparency,1);
@@ -128,7 +130,7 @@ export function admitCompiledSolidColorPaint(project:Project):void{
       depth_write:(properties.depthWriteEnabled??properties.writeDepth)===true,
       alpha_test:0,
       vertex_color_enabled:false,
-      omitted_features:['compiledColorPaintSolid'],
+      omitted_features:[empty?'compiledColorPaintMissingDiffuse':'compiledColorPaintSolid'],
       diffuse_texture_id:null,
       diffuse_texture_transform:{...identity},
       specular_color:null,

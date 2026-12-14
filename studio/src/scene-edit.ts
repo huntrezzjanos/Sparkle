@@ -5,7 +5,7 @@ import type {AuthoredChange} from './spark-authoring';
 import {mainSourceScene} from './source-scene';
 
 const utf8=new TextDecoder('utf-8',{fatal:true}),encode=new TextEncoder();
-const sceneModels=new Set(['plane','sceneObject','facetracker','facehigh','rectangle_model','composition_model',
+const sceneModels=new Set(['plane','sceneObject','facetracker','facehigh','rectangle_model','composition_model','block_scene_model',
   'mesh','3_d_object_instance_model','ambient_light_source_model','directional_light_source_model','point_light_source_model',
   'spot_light_source_model','environment_light_source_model','particle_system_model','particle_emitter_model','emitter',
   'text_model','text_extrusion_model','2_d_text_model','two_d_stack_model','vector_object_model','audiosource']);
@@ -15,7 +15,7 @@ const named=(n:Node,key:string):string|undefined=>{const p=property(n,key);retur
 
 export function canEditSceneObject(project:Project,node?:SceneNode,action?:'delete'|'duplicate'):node is SceneNode{
   const scope=mainSourceScene(project);
-  return !!node?.identifier&&!!scope&&node.document===scope.scene.document&&(sceneModels.has(node.model)||action==='delete'&&node.model==='block_scene_model')
+  return !!node?.identifier&&!!scope&&node.document===scope.scene.document&&sceneModels.has(node.model)
     &&/^.*\/children\/\d+$/.test(node.pointer)&&['arproj','arprojpkg'].includes(project.source_extension??'');
 }
 
@@ -188,10 +188,50 @@ function cloneRecord(text:string,source:Node,project:Project,selected:SceneNode)
     }else if(node.type==='array')for(const child of node.children??[])visit(child,key);
   }
   visit(source);
-  return {text:applyEdits(text.slice(source.offset,source.offset+source.length),changes),id:identifiers.get(selected.identifier!)!};
+  return {text:applyEdits(text.slice(source.offset,source.offset+source.length),changes),id:identifiers.get(selected.identifier!)!,identifiers};
 }
 
-export interface SceneClipboardItem {raw:string;node:SceneNode;documentId:string;parentId:string|null;cut:boolean}
+// Definitions live in the outer document even when an instance belongs to
+// a separate .scene. Carry the reverse relationship through cut and paste.
+function blockOwners(project:Project,record:Node){
+  const members=records(record).filter(r=>named(r,'modelName')==='block_scene_model');
+  const result=new Map<string,string>();
+  if(!members.length)return result;
+  const root=mainSourceScene(project)!.owner.document;
+  const assets=project.nodes.filter(n=>n.document===root&&n.model==='block_model');
+  for(const member of members){
+    const id=named(member,'identifier');
+    const owners=assets.filter(n=>{
+      const ids=JSON.parse(n.properties_json).instances;
+      return Array.isArray(ids)&&ids.includes(id);
+    });
+    if(!id||owners.length!==1||!owners[0].identifier||result.has(id))throw Error('The block has no unique definition.');
+    result.set(id,owners[0].identifier);
+  }
+  return result;
+}
+function registerBlocks(project:Project,source:NativeSparkExport,bytes:Uint8Array,blocks:Map<string,string>,ids?:Map<string,string>){
+  if(!blocks.size)return bytes;
+  const owner=mainSourceScene(project)!.owner.document;
+  return editMember({...source,bytes},project,owner,original=>{
+    const text=utf8.decode(original),doc=parse(text);
+    const definitions=records(doc).filter(n=>named(n,'modelName')==='block_model');
+    const changes=new Map<Node,string[]>();
+    for(const [old,definition] of blocks){
+      const matching=definitions.filter(n=>named(n,'identifier')===definition);
+      const id=ids?ids.get(old):old;
+      if(!id||matching.length!==1)throw Error('The original block definition is missing.');
+      const list=property(matching[0],'instances');
+      if(list?.type!=='array'||list.children?.some(n=>n.value===id))throw Error('Invalid block instance list.');
+      const group=changes.get(list)??[];group.push(JSON.stringify(id));changes.set(list,group);
+    }
+    const edits=Array.from(changes,([list,items])=>({offset:list.offset+list.length-1,length:0,content:(list.children?.length?',':'')+items.join(',')}));
+    const bom=original[0]===0xef&&original[1]===0xbb&&original[2]===0xbf?'\uFEFF':'';
+    return encode.encode(bom+applyEdits(text,edits));
+  });
+}
+
+export interface SceneClipboardItem {raw:string;node:SceneNode;documentId:string;parentId:string|null;cut:boolean;blocks?:Map<string,string>}
 
 export function copySceneObject(core:CompatibilityCore,project:Project,selection:SceneNode,cut:boolean):SceneClipboardItem{
   if(!canEditSceneObject(project,selection))throw Error('Select an editable scene object.');
@@ -204,7 +244,7 @@ export function copySceneObject(core:CompatibilityCore,project:Project,selection
     return bytes;
   });
   if(!scope.owner.identifier||!raw)throw Error('The selected project has no source record.');
-  return {raw,node:selection,documentId:scope.owner.identifier,parentId:project.nodes.find(node=>node.id===selection.parent)?.identifier??null,cut};
+  return {raw,node:selection,documentId:scope.owner.identifier,parentId:project.nodes.find(node=>node.id===selection.parent)?.identifier??null,cut,blocks:blockOwners(project,parse(raw))};
 }
 
 export function canPasteSceneObject(project:Project,item?:SceneClipboardItem):boolean{
@@ -226,7 +266,7 @@ export function pasteSceneObject(core:CompatibilityCore,project:Project,item:Sce
   const source=core.exportNative(project),record=parse(item.raw);
   const existing=new Set(project.nodes.map(n=>n.identifier));
   const reuse=item.cut&&records(record).every(row=>!existing.has(named(row,'identifier')??''));
-  const copy=reuse?{text:item.raw,id:item.node.identifier!}:cloneRecord(item.raw,record,project,item.node);
+  const copy=reuse?{text:item.raw,id:item.node.identifier!,identifiers:undefined}:cloneRecord(item.raw,record,project,item.node);
   const bytes=editMember(source,project,parent.document,original=>{
     const bom=original[0]===0xef&&original[1]===0xbb&&original[2]===0xbf?'\uFEFF':'';
     const text=utf8.decode(original),target=nativeRecord(parse(text),parent),list=property(target,'children');
@@ -235,7 +275,8 @@ export function pasteSceneObject(core:CompatibilityCore,project:Project,item:Sce
       {offset:target.offset+target.length-1,length:0,content:',"children":['+copy.text+']'};
     return encode.encode(bom+applyEdits(text,[insertion]));
   });
-  const next=core.import(bytes,project.name+'.'+source.extension);next.name=project.name;
+  const complete=registerBlocks(project,source,bytes,item.blocks??blockOwners(project,record),copy.identifiers);
+  const next=core.import(complete,project.name+'.'+source.extension);next.name=project.name;
   const pasted=next.nodes.find(n=>n.document===mainSourceScene(next)?.scene.document&&n.identifier===copy.id);
   if(!pasted)throw Error('The pasted scene object could not be reopened.');
   return {project:next,select:pasted.id};
@@ -307,13 +348,15 @@ export function editSceneObject(core:CompatibilityCore,project:Project,selected:
   const source=core.exportNative(project);
   const removed=new Set<string>();
   let inserted:string|undefined;
-  const bytes=editMember(source,project,selected.document,original=>{
+  let blocks=new Map<string,string>(),copies:Map<string,string>|undefined;
+  let bytes=editMember(source,project,selected.document,original=>{
     const bom=original[0]===0xef&&original[1]===0xbb&&original[2]===0xbf?'\uFEFF':'';
     const text=utf8.decode(original),root=parse(text);
     const node=nativeRecord(root,selected),end=node.offset+node.length;
     let change:Edit;
     if(action==='duplicate'){
       const copy=cloneRecord(text,node,project,selected);
+      blocks=blockOwners(project,node);copies=copy.identifiers;
       inserted=copy.id;change={offset:end,length:0,content:','+copy.text};
     }else{
       const ids=new Set(records(node).map(r=>named(r,'identifier')).filter((id):id is string=>!!id));
@@ -322,6 +365,16 @@ export function editSceneObject(core:CompatibilityCore,project:Project,selected:
     }
     return encode.encode(bom+applyEdits(text,[change]));
   });
+  const owner=mainSourceScene(project)!.owner.document;
+  if(removed.size&&owner!==selected.document){
+    bytes=editMember({...source,bytes},project,owner,original=>{
+      const text=utf8.decode(original);
+      const edits=removeOwnedLinks(parse(text),new Set(removed),removed);
+      const bom=original[0]===0xef&&original[1]===0xbb&&original[2]===0xbf?'\uFEFF':'';
+      return edits.length?encode.encode(bom+applyEdits(text,edits)):original;
+    });
+  }
+  bytes=registerBlocks(project,source,bytes,blocks,copies);
   const next=core.import(bytes,project.name+'.'+source.extension);next.name=project.name;
   if(removed.size)checkReferences(next,selected,removed);
   const target=mainSourceScene(next)?.scene.document;

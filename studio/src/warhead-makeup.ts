@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type {CompatibilityCore,Project} from './core';
 import {sparkFacePaintGLSL} from './face-paint-shader';
 import {nativeBlendOptions} from './material-blend';
-import {literalMakeupInputs} from './literal-makeup-inputs.mjs';
+import {compiledMakeupInputs} from './compiled-makeup-inputs';
 import {authoredStockMakeup} from './authored-stock-makeup.mjs';
 import {encodedImageSize} from './compiled-image-textures';
 import maskUrl from './artwork/warhead-makeup-color-mask.png?url';
@@ -259,49 +259,6 @@ async function loadLinearMakeupMap(source:MakeupMap,name:string):Promise<THREE.T
  * separate face-paint camera-luminance operation. Pixel parity still requires
  * rendered comparison on the original runtime and a physical phone.
  */
-type Component={identifier:string;type:string;parameters:string;inputs?:{connection?:{componentIdentifier:string;portName:string}}[]};
-const compiledComponents=new WeakMap<Project,Component[]>();
-function compiledMakeupInputs(project:Project,materialIds:readonly string[]):Map<string,unknown>|undefined {
-  const host=project.preview.compiled_document;
-  if(!host)return;
-  let components=compiledComponents.get(project);
-  if(!components){
-    const source=project.source_documents[host];
-    if(!source)return;
-    const document=JSON.parse(source.original_json);
-    const group=document.children?.find((node:{modelName:string})=>node.modelName==='components');
-    components=Array.isArray(group?.children)?group.children as Component[]:[];
-    compiledComponents.set(project,components);
-  }
-  if(!components.length)return;
-  const links=project.compiled_block_links?.filter(link=>link.host_document===host &&
-    project.source_documents[link.target_document]?.original_sha256==='cc999219e28850cf3072cdb00d9eefee129fb2dd07389dc8030d7223180eac98');
-  if(links?.length!==1)return literalMakeupInputs(components,materialIds);
-  const byId=new Map<string,Component>(components.map((c:Component)=>[c.identifier,c]));
-  // Spark connects the makeup evaluator to a material slot shared by multiple faces.
-  const destinations=[...byId.values()].filter(c=>c.type==='builtin.shaders.diffuseTextureSlot').filter(c=>{
-    const target=JSON.parse(c.parameters);
-    return target.textureSlotName==='diffuseTexture' && materialIds.includes(target.materialId) &&
-      c.inputs?.[0]?.connection?.componentIdentifier==='template_patch_model:281314-7e03915e-fa9c-425b-9dc9-557bcd4649e2_0' &&
-      c.inputs[0].connection.portName==='point';
-  });
-  if(destinations.length!==1)return;
-  const values=new Map<string,unknown>();
-  for(const c of byId.values()){
-    if(c.type!=='builtin.blockInputOutside')continue;
-    const port=JSON.parse(c.parameters);
-    if(port.targetBlockInstanceIdentifier!==links[0].host_identifier)continue;
-    const edge=c.inputs?.[0]?.connection;
-    const constant=edge?.portName==='signal'?byId.get(edge.componentIdentifier):undefined;
-    if(constant && ((port.type==='Scalar'&&constant.type==='builtin.constantScalarSignal')||
-        (port.type==='Vec4'&&constant.type==='builtin.constantVec4Signal'))){
-      if(values.has(port.name))return;
-      values.set(port.name,JSON.parse(constant.parameters).value);
-    }
-  }
-  return values;
-}
-
 export async function warheadMakeupMaterial(project:Project,faceName:string,core:CompatibilityCore,materialIds:readonly string[]):Promise<THREE.ShaderMaterial|null>{
 
   const authored=project.source_documents['main.json']?.original_sha256==='8c6292ab8c7cf631a1e320f2241aefa8e9bb90ffbcaff70abf6200663d46bf3d'

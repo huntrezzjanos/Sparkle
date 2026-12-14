@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {decodeImageMipmaps} from './ktx-image-mipmaps';
+import {applyImageSampler} from './file-texture-sampler';
 import type {CompatibilityCore,PreviewMaterial,Project} from './core';
 import {CompiledFields,compiledNode,assetBytes} from './compiled-values';
 import {sparkTextureColorGLSL} from './texture-color-shader';
@@ -101,7 +103,7 @@ export class CompiledImageTextures {
     const r=new CompiledFields(JSON.parse(compiledNode(project,matches[0].pointer).properties_json),defaults.fields);
     const w=r.integer('originalWidth'),h=r.integer('originalHeight');
     if(w<1||h<1||!r.text('fileName'))throw new Error('Unsupported image dimensions or filename');
-    if(r.enumeration('coordMapping').name!=='none'||r.boolean('hasOfflineMipmaps'))throw new Error('Unsupported image coordinate/mipmap settings');
+    if(r.enumeration('coordMapping').name!=='none')throw new Error('Unsupported image coordinate mapping');
     if(!['linear','sRGB'].includes(r.enumeration('colorEncoding').name))throw new Error('Surface image encoding is not supported');
     readers.set(id,r);
    }catch(error){owner.failures.set(id,String(error));owner.issues.push(id+': '+String(error));}
@@ -118,10 +120,10 @@ export class CompiledImageTextures {
      // Spark can resize a texture at export. The encoded dimensions describe its GPU storage.
      if(total+width*height*4>48*1024*1024)throw Error('Compiled image memory limit exceeded');
      let rgba:Uint8Array;
+     let mipmaps:ReturnType<typeof decodeImageMipmaps>|undefined;
      if(size.kind==='ktx'){
-      const decoded=core.ktx(bytes);
-      if(decoded.width!==width||decoded.height!==height)throw Error('Decoded KTX dimensions differ');
-      rgba=decoded.rgba;
+      mipmaps=decodeImageMipmaps(core,bytes,width,height,48*1024*1024-total);
+      rgba=mipmaps[0].data;
      }else if(size.kind==='png'){
       const decoded=core.png(bytes);if(decoded.source_sha256!==asset.sha256||decoded.width!==width||decoded.height!==height)throw new Error('Decoded PNG identity mismatch');
       rgba=Uint8Array.from(decoded.rgba);
@@ -134,18 +136,25 @@ export class CompiledImageTextures {
        ctx.drawImage(bitmap,0,0);rgba=new Uint8Array(ctx.getImageData(0,0,width,height).data);canvas.width=canvas.height=1;
       }finally{bitmap.close();}
      }
-     total+=rgba.length;
+     if(r.boolean('hasOfflineMipmaps')&&(!mipmaps||(mipmaps.length===1&&(width>1||height>1))))
+       throw Error('Missing stored texture mip levels');
+     total+=mipmaps?mipmaps.reduce((sum,level)=>sum+level.data.length,0):rgba.length;
      const rgbaSha256=await sha(rgba),alpha=r.enumeration('alphaPremultiplicationMode').name;
-     if(alpha==='shouldPremultiply')premultiplyRgba8(rgba);
+     if(alpha==='shouldPremultiply'){
+       if(mipmaps)for(const level of mipmaps)premultiplyRgba8(level.data);
+       else premultiplyRgba8(rgba);
+     }
      const mode=core.textureColor({studio_version:181,encoding:r.enumeration('colorEncoding').value,premultiplied:alpha==='none'?0:1}).mode;
-     const wrap={clamp:THREE.ClampToEdgeWrapping,repeat:THREE.RepeatWrapping,mirror:THREE.MirroredRepeatWrapping};
-     const s=r.enumeration('sWrapMode').name as keyof typeof wrap,t=r.enumeration('tWrapMode').name as keyof typeof wrap;
-     const filter=r.enumeration('filter').name,mipmapped=['bilinear+mipmap','trilinear'].includes(filter);
      const texture=new THREE.DataTexture(rgba,width,height,THREE.RGBAFormat,THREE.UnsignedByteType);
      texture.flipY=false;texture.premultiplyAlpha=false;texture.colorSpace=THREE.NoColorSpace;texture.unpackAlignment=1;
-     texture.wrapS=wrap[s];texture.wrapT=wrap[t];texture.magFilter=filter==='nearest'?THREE.NearestFilter:THREE.LinearFilter;
-     texture.minFilter=filter==='nearest'?THREE.NearestFilter:filter==='bilinear+mipmap'?THREE.LinearMipmapNearestFilter:filter==='trilinear'?THREE.LinearMipmapLinearFilter:THREE.LinearFilter;
-     texture.generateMipmaps=mipmapped;texture.needsUpdate=true;
+     if(!applyImageSampler(texture,r.enumeration('filter').name,r.enumeration('sWrapMode').name,r.enumeration('tWrapMode').name)){
+       texture.dispose();throw Error('Unsupported compiled image sampler');
+     }
+     if(mipmaps&&mipmaps.length>1){
+       texture.mipmaps=mipmaps;
+       texture.generateMipmaps=false;
+     }
+     texture.needsUpdate=true;
      texture.userData.sparkCompiledImage={id,file,sourceSha256:asset.sha256,rgbaSha256,encoding:r.enumeration('colorEncoding').name,alphaPremultiplicationMode:alpha,
       originalWidth:r.integer('originalWidth'),originalHeight:r.integer('originalHeight'),width,height,
       orientation:'Top-down rows at v=0; native upload unverified',decoder:size.kind==='ktx'?'KTX 1 block decoder':size.kind==='png'?'preserved Rust PNG':'browser JPEG; native rounding unverified'};

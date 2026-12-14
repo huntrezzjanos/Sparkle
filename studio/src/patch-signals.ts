@@ -1,7 +1,7 @@
 import type {PatchTerm} from './patch-material';
 import {mirroredProgress} from './animation-progress';
 
-const signals=new Set(['panOffset','timeDriver','edgePulse','sampleRandom','runtimeSeconds','scriptScalar','blinkCount','expSmooth',
+const signals=new Set(['panOffset','timeDriver','edgePulse','sampleRandom','runtimeSeconds','scriptScalar','blinkCount','faceRotation','expSmooth',
   'eventInput','booleanDelay','pulseDelay','toggle','triggeredDriver','transitionProgress']);
 export const isPatchSignal=(op:string)=>signals.has(op);
 type Uniform={value:number|number[]};
@@ -39,6 +39,7 @@ export class PatchSignals {
   private panInputs:{value:number[];tapReset:boolean}[]=[];
   private scriptInputs:{name:string;uniform:Uniform}[]=[];
   private blinkInputs:Uniform[]=[];
+  private rotationInputs:{axis:'x'|'y'|'z';uniform:Uniform}[]=[];
   private eventInputs=new Map<string,Uniform[]>();
   private changedAt=new Map<number,number>();
   private scalarReaders=new Map<number,()=>number>();
@@ -48,6 +49,7 @@ export class PatchSignals {
   get handlesTap(){return this.eventInputs.has('tap')||this.panInputs.some(p=>p.tapReset);}
   get handlesGestures(){return ['pan','rotate','pinch','longPress'].some(k=>this.eventInputs.has(k));}
   get usesBlink(){return this.blinkInputs.length>0;}
+  get usesFacePose(){return this.rotationInputs.length>0;}
   constructor(terms:PatchTerm[]){
     const values=this.scalarReaders;
     const scalar=(id:number):(()=>number)=>{
@@ -158,6 +160,9 @@ export class PatchSignals {
         const value=[0,0];uniform.value=value;this.panInputs.push({value,tapReset:config[0]===1});
       }else if(t.op==='blinkCount'){
         this.blinkInputs.push(uniform);
+      }else if(t.op==='faceRotation'){
+        if(t.key!=='x'&&t.key!=='y'&&t.key!=='z')throw Error('Invalid face rotation axis.');
+        this.rotationInputs.push({axis:t.key,uniform});
       }else if(t.op==='expSmooth'){
         const input=scalar(args[0]),dampingMs=config[0];
         this.ticks.push((delta,reset)=>{
@@ -205,6 +210,13 @@ export class PatchSignals {
     for(const term of terms)if(term.op==='tapCounter'&&term.args?.length)scalar(term.args[0]);
   }
   scalar(id:number){return this.scalarReaders.get(id)?.();}
+  faceRotation(pose?:{x:number;y:number;z:number}){
+    for(const {axis,uniform} of this.rotationInputs){
+      const value=pose?.[axis]??0;
+      uniform.value=Number.isFinite(value)?value:0;
+    }
+    if(this.rotationInputs.length)this.dirty=true;
+  }
   event(name:string,on:boolean){
     for(const input of this.eventInputs.get(name)??[]){
       if(input.value!==Number(on)){input.value=Number(on);this.dirty=true;}

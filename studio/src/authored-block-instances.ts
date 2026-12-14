@@ -5,6 +5,7 @@ import type {CompatibilityCore,PreviewNode,Project} from './core';
 import {applySourceLocalTransform} from './scene-transform';
 import {sourceSectionOwner} from './material-textures';
 import {sceneLayer} from './scene-layer';
+import {blockLocation} from './block-authoring';
 
 interface Mount {at:string;project:Project;root:PreviewNode;branch:PreviewNode[]}
 const cache=new WeakMap<Project,{mounts:Mount[];issues:string[]}>();
@@ -27,12 +28,13 @@ function blockMounts(project:Project,core:CompatibilityCore){
     for(const node of project.nodes){
       if(node.model!=='block_model')continue;
       const props=JSON.parse(node.properties_json);
-      if(props.excludeFromPackage||!Array.isArray(props.instances)||typeof props.assetLocator!=='string'||!props.assetLocator.toLowerCase().endsWith('.arblock'))continue;
+      const location=blockLocation(node);
+      if(!location||!Array.isArray(props.instances))continue;
       for(const id of props.instances){
         const at=instances.get(JSON.stringify([node.document,id]));
         if(!at)continue;
         const locators=owners.get(at)??[];
-        locators.push(props.assetLocator);owners.set(at,locators);
+        locators.push(location);owners.set(at,locators);
       }
     }
     const sources=new Map<string,Omit<Mount,'at'>>();

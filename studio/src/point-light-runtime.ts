@@ -1,5 +1,7 @@
 import type {Project} from './core';
+import {authoredPointRange} from './point-light-range';
 import {
+  MixedPointAttenuation,
   packSparkPointAttenuation,
   sharedPackedAttenuation,
   type SparkPointAttenuation,
@@ -82,13 +84,19 @@ export function authoredPointAttenuation(value:unknown):SparkPointAttenuation{
  * Attenuation Vector3.z is quadratic; omitted x/y keep constructor defaults (1,0).
  * THREE.PointLight decay cannot express Spark 1/(c+l*d+q*d^2) — see
  * evidence/locate-prayer-attenuation-decay-2026-10-30.json. Viewport sets decay=0
- * and, when all host Spark point lights share one packed attenuation, patches
+ * and, for shared and per-light Spark point attenuation, patches
  * MeshStandard/MeshPhong getPointLightInfo to the recovered light-inputs formula. */
 export class PointLightRuntime {
   readonly lights:PointLightBinding[]=[];
   readonly notes:string[]=[];
   readonly issues:string[]=[];
   sharedPackedAttenuation:[number,number,number]|null=null;
+  private useRanges=false;
+
+  materialBinding(){
+    if(this.sharedPackedAttenuation||!this.useRanges||this.issues.length||this.lights.length<2)return;
+    return new MixedPointAttenuation(this.lights);
+  }
 
   static load(project:Project):PointLightRuntime{
     const runtime=new PointLightRuntime();
@@ -102,8 +110,10 @@ export class PointLightRuntime {
         if(!original)continue;
         try{
           const light=JSON.parse(original.properties_json);
+          const q=authoredPointRange(project,light);
+          if(q!==undefined)runtime.useRanges=true;
           const attenuation={constant:finiteComponent(light.attenuationConstant,'constant'),
-            linear:finiteComponent(light.attenuationLinear,'linear'),quadratic:finiteComponent(light.attenuationQuadratic,'quadratic')};
+            linear:finiteComponent(light.attenuationLinear,'linear'),quadratic:q??finiteComponent(light.attenuationQuadratic,'quadratic')};
           const packed=packSparkPointAttenuation(attenuation);
           runtime.lights.push({name:node.name,identifier:original.identifier??node.id,previewNodeId:node.id,
             color:argb(light.color),intensity:finiteIntensity(light.intensity),intensitySource:'explicit',
@@ -159,6 +169,7 @@ export class PointLightRuntime {
           ?finiteIntensity(record.intensity)
           :CAPTURED_POINT_LIGHT_INTENSITY_DEFAULT;
         const attenuation=authoredPointAttenuation(record.attenuation);
+        if(attenuation.constant===1&&attenuation.linear===0&&attenuation.quadratic>0)runtime.useRanges=true;
         const packed=packSparkPointAttenuation(attenuation);
         runtime.lights.push({
           name:record.name,
@@ -187,7 +198,8 @@ export class PointLightRuntime {
       runtime.sharedPackedAttenuation=shared?[shared.x,shared.y,shared.z]:null;
       const attenNote=shared
         ?` shared Spark packed attenuation [${shared.x},${shared.y},${shared.z}] (light-inputs 1/(c+l*d+(sqrt(q)*d)^2)); THREE decay=0 retained only as disabled non-Spark falloff`
-        :' mixed per-light Spark attenuation (no shared MeshStandard patch); THREE decay=0 interim only';
+        :runtime.useRanges&&!runtime.issues.length?' mixed per-light Spark attenuation on Standard and Phong materials'
+          :' mixed Spark point attenuation unresolved';
       runtime.notes.push(
         `Host point lights: ${runtime.lights.length} bound`+
         (captured?` (${captured} using captured constructor intensity default ${CAPTURED_POINT_LIGHT_INTENSITY_DEFAULT})`:'')+

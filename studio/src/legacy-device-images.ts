@@ -24,7 +24,7 @@ function ktx(levels:Uint8Array[],width:number,height:number,pvr:boolean,alpha=fa
   return bytes;
 }
 
-export async function encodeLegacyMobileImages(images:MobileImage[]){
+async function encodeBatch(images:MobileImage[]){
   if(!images.length)return [];
   const worker=new Worker(workerUrl);
   try{
@@ -39,6 +39,51 @@ export async function encodeLegacyMobileImages(images:MobileImage[]){
     });
   }finally{worker.terminate();}
 }
+
+type Pair={etc:Uint8Array;pvr:Uint8Array};
+const copy=(pair:Pair)=>({etc:pair.etc.slice(),pvr:pair.pvr.slice()});
+const size=(pair:Pair)=>pair.etc.byteLength+pair.pvr.byteLength;
+
+/** Only cache finished KTX data in this tab. A save or scene edit must not
+ * recompress a texture, and reusing an asset name must never reuse its pixels. */
+export function makeMobileEncoder(encode:(batch:MobileImage[])=>Promise<Pair[]>,budget=24*1024*1024){
+  const cache=new Map<string,Pair>();
+  let used=0;
+  return async(images:MobileImage[])=>{
+    if(!images.length)return [];
+    const keys=await Promise.all(images.map(async image=>{
+      const {bytes,mime,width,height,alpha,etcSize,pvrSize,mipmaps,etcPunchThrough}=image;
+      const hash=await crypto.subtle.digest('SHA-256',bytes.slice());
+      return JSON.stringify([Array.from(new Uint8Array(hash)),mime,width,height,!!alpha,etcSize,pvrSize,!!mipmaps,!!etcPunchThrough]);
+    }));
+    const missing=new Map<string,MobileImage>(),resolved=new Map<string,Pair>();
+    for(const [i,key] of keys.entries()){
+      const hit=cache.get(key);
+      if(hit){
+        cache.delete(key);cache.set(key,hit);
+        resolved.set(key,hit);
+      }else missing.set(key,images[i]);
+    }
+    if(missing.size){
+      const results=await encode([...missing.values()]);
+      if(results.length!==missing.size)throw Error('Incomplete mobile texture batch.');
+      let i=0;
+      for(const key of missing.keys()){
+        const next=results[i++];
+        resolved.set(key,next);
+        if(size(next)>budget||cache.has(key))continue;
+        while(used+size(next)>budget){
+          const first=cache.keys().next().value!;
+          used-=size(cache.get(first)!);cache.delete(first);
+        }
+        cache.set(key,next);used+=size(next);
+      }
+    }
+    return keys.map(key=>copy(resolved.get(key)!));
+  };
+}
+
+export const encodeLegacyMobileImages=makeMobileEncoder(encodeBatch);
 
 export function mobileNormals(images:NormalImage[]){
   return encodeLegacyMobileImages(images.map(({jpeg,width,height})=>({bytes:jpeg,mime:'image/jpeg',width,height})));

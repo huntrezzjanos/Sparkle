@@ -10,7 +10,9 @@ const stockBuiltinImages={
  '87798819e923aa7a1df352c412d6cf13.png':{sha256:'7be6784316d437ddfcbdf73c39732ae2ac78eaa0997efcbb10a8353b2c6411f2',width:64,height:32},
  'd0ad2eb085ec23eaae4044c7d47a2ad4.png':{sha256:'ef8fb8ae4c62cf295da41653b3a6e51e0cc26532afaa423c566d3f2b3b1d1f68',width:512,height:256},
 } as const;
-const legacyInlineVersions=[68,73];
+// v160 stores the environment graph in the root document without a
+// projectFormatType. Its diffuse and specular samplers use numeric enums.
+const legacyInlineVersions=[68,73,160];
 
 // These source layouts store texture, material and light records inline.
 function inlineEnvironmentDocuments(project:Project,version:number):Record<string,{content:unknown}> {

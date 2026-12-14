@@ -1,8 +1,11 @@
+import {renderTextureSampler} from './texture-sampler-inspector';
 import {zipSync} from 'three/addons/libs/fflate.module.js';
 import type {CompatibilityCore,Project,SceneNode} from './core';
 import type {PatchWire} from './patch-graph-view';
+import {validateLegacyWire} from './legacy-patch-wire';
 import {sourceTextureChoices} from './material-textures';
 import {mainSourceScene,supportsNativeObjectCreation} from './source-scene';
+import {faceTrackerOverrides} from './face-ports';
 import defaults from './spark-defaults.json';
 import capturedInsertions from './captured-insert-defaults.json';
 import textDefaults from './captured-text-defaults.json';
@@ -80,6 +83,7 @@ export function wirePatches(core:CompatibilityCore,project:Project,container:Sce
   if(existing.length>1)throw Error('This input already has multiple saved connections.');
   const old=existing[0];
   if(old&&properties(old).fromPort===wire.fromPort)return project;
+  validateLegacyWire(project,container,wire);
   const key='connection_model:'+crypto.randomUUID().toUpperCase();
   const change=old?patch(old,{...wire}):append(container,{modelName:'connection_model',identifier:key,...wire});
   return apply(core,project,[change],wire.toPatch).project;
@@ -236,7 +240,12 @@ export function renderFaceProperties(host:HTMLElement,project:Project,node:Scene
     if(typeof data.faceId!=='number'||!Number.isInteger(data.faceId)||data.faceId<0||data.faceId>=count){
       const current=new Option('-','');current.disabled=true;select.add(current);select.value='';
     }else select.value=String(data.faceId);
-    select.disabled=!count;select.onchange=()=>track(Number(select.value));
+    const signal=faceTrackerOverrides(project).get(node.id);
+    if(signal!==undefined){
+      if(signal>=count)select.add(new Option('Face '+(signal+1),String(signal)));
+      select.value=String(signal);select.title='Edit Index on the connected Face Select patch.';
+    }
+    select.disabled=!count||signal!==undefined;select.onchange=()=>track(Number(select.value));
     row('Tracked Face',select);
     return;
   }
@@ -537,12 +546,7 @@ export function renderSparkInspector(host:HTMLElement,project:Project,node:Scene
   };
   if(node.model==='patch_data_base_model'||node.model==='texture'){
     button('Add to Patch Editor','Add to Patch Editor',actions.place);
-    if(node.model==='texture'&&(data.filter===0||data.filter===1)){
-      const filtering=document.createElement('select');
-      filtering.add(new Option('Nearest','0'));filtering.add(new Option('Bilinear','1'));
-      filtering.value=String(data.filter);filtering.onchange=()=>actions.edit({filter:Number(filtering.value)});
-      field('Texture filtering',filtering);
-    }
+    if(node.model==='texture'&&!project.preview.compiled_document)renderTextureSampler(host,data,actions.edit);
   }
   for(const p of project.patch_playback?.port_inputs??[]){
     if(p.document!==node.document||p.owner!==node.identifier)continue;

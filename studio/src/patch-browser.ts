@@ -116,6 +116,9 @@ export function installPatchBrowser({graph,insert,notify}:Options){
   function fillItems(){
     const term=search.value.trim().toLocaleLowerCase();
     matches=catalog.filter(p=>term?p.name.toLocaleLowerCase().includes(term):p.category===category);
+    // Pressing Enter on an exact patch name must not insert a substring hit
+    // from an earlier category (Pack vs 2D Transform Pack, for example).
+    if(term)matches.sort((a,b)=>Number(b.name.toLocaleLowerCase()===term)-Number(a.name.toLocaleLowerCase()===term));
     items.replaceChildren();items.scrollTop=0;
     let section='';
     for(const patch of matches){

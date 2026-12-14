@@ -1,4 +1,5 @@
-import type {Project} from './core';
+import type {CompatibilityCore,Project} from './core';
+import {assetBytes} from './compiled-values';
 import {mainSourceScene} from './source-scene';
 import {patchProgramOwner} from './patch-program-owner';
 import handTracks from './simulation-hand-centers.json';
@@ -37,12 +38,39 @@ for(const item of items){
     frames:Array.from({length:item.frames},(_,i)=>Math.round(i*1000/24))});
 }
 
-export function preferredMotion(project:Project):MotionKind|undefined {
+const deviceMotion = new WeakMap<NonNullable<Project['package']>,MotionKind|undefined>();
+
+function manifestMotion(core:CompatibilityCore,project:Project):MotionKind|undefined {
+  const pkg=project.package;
+  if(!pkg)return;
+  if(deviceMotion.has(pkg))return deviceMotion.get(pkg);
+  let kind:MotionKind|undefined;
+  try{
+    const manifest=core.packageAssets(pkg,['manifest.json'])['manifest.json'];
+    const record=manifest&&JSON.parse(new TextDecoder().decode(assetBytes(manifest.data_hex)));
+    if(record?.version===1&&Array.isArray(record.capabilities)){
+      const tags=new Set(record.capabilities.map((cap:{name?:string})=>cap?.name));
+      if(tags.has('bodyTracking')||tags.has('bodyTracking2DKeyPoints'))kind='body';
+      else if(tags.has('handTracker'))kind='hand';
+    }
+  }catch{ /* Profiles can omit the manifest. Their scene still describes local trackers. */ }
+  deviceMotion.set(pkg,kind);
+  return kind;
+}
+
+export function preferredMotion(project:Project,core?:CompatibilityCore):MotionKind|undefined {
   const compiled=project.preview.compiled_document;
   const scene=compiled?undefined:mainSourceScene(project);
-  const doc=compiled??scene?.owner.document;
+  // Source authoring has a narrower version range than reading saved settings.
+  // Older files can still declare trackers using the same host manifest or graph.
+  const roots=scene||compiled?[]:project.nodes.filter(n=>n.model==='document'&&!n.pointer);
+  const owner=scene?.owner??(project.package?.root_document?
+    roots.find(n=>n.document===project.package!.root_document):roots.length===1?roots[0]:undefined);
+  const doc=compiled??owner?.document;
   if(!doc)return;
-  const flags=scene?.manifest&&JSON.parse(scene.manifest.properties_json);
+  const manifests=owner&&!scene?project.nodes.filter(n=>n.parent===owner.id&&n.document===doc&&n.model==='manifest'):[];
+  const manifest=scene?.manifest??(manifests.length===1?manifests[0]:undefined);
+  const flags=manifest&&JSON.parse(manifest.properties_json);
   let body=flags?.effectUsesBodyTracking===true||flags?.effectUsesBodyTracking2DKeyPoints===true;
   let hand=flags?.effectUsesHandTracker===true||flags?.effectUsesHandGestureKeypoints===true||
     flags?.effectUsesSpatialHandTracking===true;
@@ -52,15 +80,18 @@ export function preferredMotion(project:Project):MotionKind|undefined {
     if(t==='builtin.bodyFinder'||t==='builtin.bodySelect')body=true;
     if(t==='builtin.handTracker'||t==='builtin.handPicker')hand=true;
   }
-  const vp=scene&&patchProgramOwner(project,scene.owner)?.program;
+  const scope=owner&&patchProgramOwner(project,owner);
+  const vp=scope?.program;
   if(Array.isArray(vp?.patches))for(const p of vp.patches)operator(p?.templateId);
   for(const n of project.nodes){
-    if(n.document!==doc&&n.document!==scene?.scene.document)continue;
+    if(n.document!==doc&&n.document!==scene?.scene.document&&!scope?.objectDocuments.has(n.document))continue;
     if(n.model==='handtracker'||n.model==='hand_tracker_model'||n.model==='handTracker')hand=true;
     if(n.model==='patch_model')operator(JSON.parse(n.properties_json).prototype);
     if(n.model==='component')operator(JSON.parse(n.properties_json).type);
   }
-  return body?'body':hand?'hand':undefined;
+  if(body)return 'body';
+  const saved=compiled&&core?manifestMotion(core,project):undefined;
+  return saved??(hand?'hand':undefined);
 }
 
 export function motionMovie(kind:MotionKind){

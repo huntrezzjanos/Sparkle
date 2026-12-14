@@ -1,4 +1,28 @@
 import * as THREE from 'three';
+import type {Project} from './core';
+
+// A Spark surface with its material explicitly turned off is different
+// from a raw glTF primitive that has no Spark surface record at all.
+export function emptySparkSlots(project:Project){
+  const byId=new Map(project.nodes.map(n=>[n.id,n]));
+  const slots=new Map<string,boolean[]>();
+  for(const n of project.nodes){
+    if(n.model!=='surface'||!n.parent)continue;
+    const parent=byId.get(n.parent);
+    const mesh=parent?.model==='surfaces'&&parent.parent?byId.get(parent.parent):parent;
+    if(mesh?.model!=='mesh'||mesh.document!==n.document)continue;
+    const surface=JSON.parse(n.properties_json);
+    const compiled=project.preview.compiled_document===n.document;
+    const empty=!surface.materialIdentifier&&
+      (compiled?surface.isMaterialIdentifierEnabled!==true:surface.isMaterialIdentifierEnabled===false);
+    const list=slots.get(mesh.id)??[];
+    list.push(empty);slots.set(mesh.id,list);
+  }
+  return (nodeId:string,index:number,count:number)=>{
+    const rows=slots.get(nodeId);
+    return rows?.length===count&&rows[index]===true;
+  };
+}
 
 /** v181 FallbackTextureProvider: original 141d55ee0 loop, 64x64 RGBA8.
  * Every byte is checked against the guarded original instruction capture.

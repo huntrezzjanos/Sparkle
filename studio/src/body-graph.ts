@@ -36,6 +36,7 @@ export class BodyGraph {
   private track?:BodyTrack;
   private points:Vec=[];
   private dt=0;
+  private liveSeconds?:number;
   private readers=new Set<Read>();
   private seenBody=false;
   constructor(project:Project,graph:SceneNode,readonly width:number,readonly height:number){
@@ -88,7 +89,32 @@ export class BodyGraph {
     return read;
   }
   get usesBody(){return this.seenBody;}
-  reset(){this.frame=-1;this.track=undefined;this.points=[];this.tick++;}
+  reset(){this.frame=-1;this.track=undefined;this.liveSeconds=undefined;this.dt=0;this.points=[];this.tick++;}
+  // Live inference supplies a single observation, not an array of evenly
+  // spaced frames. Use the sample clock for smoothers, animation and delays.
+  // A backward seek, discontinuity or loss of the entire track starts a
+  // new state sequence. Missing joints invalidate only that coordinate pair.
+  present(points:Vec,seconds:number,reset=false){
+    const validTime=Number.isFinite(seconds)&&seconds>=0;
+    const next=validTime&&points.length%24===0?points.slice():[];
+    let found=false;
+    for(let i=0;i<next.length;i+=2){
+      if(Number.isFinite(next[i])&&Number.isFinite(next[i+1]))found=true;
+      else next[i]=next[i+1]=NaN;
+    }
+    if(!found)next.length=0;
+    const last=this.liveSeconds;
+    if(!validTime)seconds=0;
+    const start=reset||last===undefined||seconds<last||next.length!==this.points.length;
+    if(!start&&seconds===last&&next.every((v,i)=>Object.is(v,this.points[i])))return;
+    this.track=undefined;
+    this.frame=start?0:this.frame+1;
+    this.dt=start?0:seconds-last;
+    this.liveSeconds=seconds;
+    this.points=next;
+    this.tick++;
+    for(const read of this.readers)read();
+  }
   seek(track:BodyTrack,frame:number){
     if(frame<0||frame>=track.frames.length||!Number.isInteger(frame))return;
     if(this.track!==track||frame<this.frame)this.reset();
@@ -136,7 +162,7 @@ export class BodyGraph {
     }
     if(op==='group.device'&&tag===100)return ()=>[this.width,this.height];
     if(op==='group.device'&&tag===101)return ()=>[1];
-    if(op==='runtime'&&tag===100)return ()=>[this.frame*this.dt];
+    if(op==='runtime'&&tag===100)return ()=>[this.liveSeconds??this.frame*this.dt];
     if(op==='group.shaderVectorUnpack'&&tag>=100&&tag<=103){
       const value=vec(1);return ()=>[value()[tag-100]];
     }
@@ -207,9 +233,13 @@ export class BodyGraph {
       const fire=num(1),duration=num(2);let due:number[]=[];
       return ()=>{
         if(!this.frame)due=[];
-        if(fire())due.push(this.frame+Math.ceil(duration()/this.dt));
-        const ready=due.some(v=>v<=this.frame);
-        if(ready)due=due.filter(v=>v>this.frame);
+        const now=this.liveSeconds??this.frame;
+        if(fire()){
+          const delay=duration();
+          if(Number.isFinite(delay))due.push(now+(this.liveSeconds===undefined?Math.ceil(delay/this.dt):delay));
+        }
+        const ready=due.some(v=>v<=now);
+        if(ready)due=due.filter(v=>v>now);
         return [Number(ready)];
       };
     }

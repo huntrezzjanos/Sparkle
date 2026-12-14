@@ -5,8 +5,8 @@ import './two-d-transforms.css';
 
 const modes=new WeakMap<HTMLElement,{node:string;scale:boolean;rotation:boolean}>();
 type Local=Record<string,number>;
-export function renderLayoutTransforms(host:HTMLElement,node:SceneNode,data:SourceFields,edit:SourceEdit){
-  const transform=data.transform as Local|undefined;if(!transform)return;
+export function renderLayoutTransforms(host:HTMLElement,node:SceneNode,data:SourceFields,edit:SourceEdit,legacy=false){
+  const transform=legacy?{sx:Number(data.scaleX),sy:Number(data.scaleY),rz:Number(data.rotation)}:data.transform as Local|undefined;if(!transform)return;
   const parent=inspectorSection(host,'Transformations');
   let state=modes.get(host);
   if(!state||state.node!==node.id){state={node:node.id,scale:false,rotation:false};modes.set(host,state);}
@@ -19,7 +19,11 @@ export function renderLayoutTransforms(host:HTMLElement,node:SceneNode,data:Sour
     top.className='two-d-transform-choice';axes.className='scene-axis-values';
     menu.setAttribute('aria-label',title+' mode');menu.add(new Option(scaling?'Uniform':'Z Axis','single'));menu.add(new Option('Per Axis','axes'));
     const value=(key:string)=>Number(transform![key]??(scaling?1:0));
-    const write=(v:Local)=>edit({transform:{...transform,...v}});
+    const write=(v:Local)=>{
+      if(!legacy){edit({transform:{...transform,...v}});return;}
+      const keys:Record<string,string>={sx:'scaleX',sy:'scaleY',rz:'rotation'};
+      edit(Object.fromEntries(Object.entries(v).map(([k,n])=>[keys[k],n])));
+    };
     function entry(key:string,caption:string,uniform=false){
       const slot=document.createElement('label'),input=document.createElement('input');input.type='text';input.setAttribute('role','spinbutton');
       input.setAttribute('aria-label',caption);input.inputMode='decimal';
@@ -34,7 +38,10 @@ export function renderLayoutTransforms(host:HTMLElement,node:SceneNode,data:Sour
     const primary=entry(scaling?'sx':'rz',scaling?'Uniform scale':'Rotation Z',scaling);
     for(const axis of scaling?['x','y']:['x','y','z'])axes.append(entry((scaling?'s':'r')+axis,title+' '+axis.toUpperCase()));
     menu.value=selected[kind]?'axes':'single';const draw=()=>{selected[kind]=menu.value==='axes';primary.hidden=selected[kind];axes.hidden=!selected[kind];};
-    menu.onchange=draw;draw();top.append(primary,menu);fields.append(top,axes);row.append(label,fields);parent.append(row);
+    menu.onchange=draw;draw();top.append(primary,menu);
+    if(legacy&&!scaling){menu.remove();primary.hidden=false;fields.append(top);}
+    else fields.append(top,axes);
+    row.append(label,fields);parent.append(row);
   }
   row('scale');row('rotation');
 }

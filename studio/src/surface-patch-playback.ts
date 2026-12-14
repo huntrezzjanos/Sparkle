@@ -1,4 +1,5 @@
 import type {Material,Mesh,Object3D,Texture} from 'three';
+import {Euler,Matrix4} from 'three';
 import type {CompatibilityCore,Project} from './core';
 import {CompiledScreenGraph} from './compiled-screen-program';
 import {legacyScreenProgram} from './legacy-screen-program';
@@ -61,7 +62,7 @@ export function surfacePatchPlayback(project:Project,core:CompatibilityCore,grou
       if(!programs.has(id)){
         programs.set(id,undefined);
         if(compiled&&!(baseColor?compiled.hasBaseColorMaterial(owner.identifier!):compiled.hasDiffuseMaterial(owner.identifier!)))continue;
-        programs.set(id,compiled?.material(owner.identifier!,baseColor)??legacyScreenProgram(project,owner));
+        programs.set(id,compiled?.material(owner.identifier!,baseColor,true)??legacyScreenProgram(project,owner,true));
       }
       const program=programs.get(id);
       if(!program||isStaticSurfaceProgram(program)||program.terms.some(t=>
@@ -87,8 +88,20 @@ export function surfacePatchPlayback(project:Project,core:CompatibilityCore,grou
     }catch(error){issues.push(name+' diffuse patch: '+String(error));}
   }
   if(!patches.length)return;
+  const posePatches=patches.filter(p=>p.signals.usesFacePose);
+  const rotation=new Euler(),world=new Matrix4(),axes=new Matrix4().makeScale(1,-1,-1);
   return {
     ready:Promise.all(loads),
+    facePose(matrix?:ArrayLike<number>){
+      if(!posePatches.length)return;
+      // Match the first-face basis and Euler order in EyelidTransforms.
+      const valid=matrix?.length===16&&Array.prototype.every.call(matrix,Number.isFinite);
+      if(valid){
+        world.fromArray(matrix!).premultiply(axes).extractRotation(world);
+        rotation.setFromRotationMatrix(world,'ZYX');
+      }
+      for(const p of posePatches)p.signals.faceRotation(valid?rotation:undefined);
+    },
     get count(){return patches.filter(patch=>patch.loaded).length;},
     get handlesTap(){return patches.some(patch=>patch.loaded&&patch.handlesTap);},
     get handlesGestures(){return patches.some(patch=>patch.loaded&&patch.signals.handlesGestures);},

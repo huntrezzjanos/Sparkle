@@ -114,7 +114,9 @@ export function scriptVectorPatches(project:Project,core:CompatibilityCore,group
     const rows=project.nodes.filter(n=>scope.objectDocuments.has(n.document));
     const scripts=rows.filter(n=>n.model==='script');
     if(scripts.length!==1)continue;
-    const variables=rows.filter(n=>n.model==='script_patch_read_variable_model');
+    // This interpreter only reads Vector3. Scalar picker scripts have their
+    // own execution path and must not be interpreted again as scene vectors.
+    const variables=rows.filter(n=>n.model==='script_patch_read_variable_model'&&JSON.parse(n.properties_json).type===4);
     if(!variables.length)continue;
     const names=new Map<string,Object3D[]>();
     for(const row of rows){const group=groups.get(row.id);if(group){const list=names.get(row.name)??[];list.push(group);names.set(row.name,list);}}
@@ -129,7 +131,7 @@ export function scriptVectorPatches(project:Project,core:CompatibilityCore,group
     const patches=vp.patches.filter((p:{identifier:string})=>members.has(p.identifier));
     for(const output of outputs){
       if(outputs.filter(o=>o.name===output.name).length!==1)continue;
-      const vars=variables.filter(v=>v.name===output.name&&JSON.parse(v.properties_json).type===4);
+      const vars=variables.filter(v=>v.name===output.name);
       if(vars.length!==1)continue;
       const bridge=rows.find(r=>r.id===vars[0].parent);
       if(!bridge)continue;

@@ -1,11 +1,11 @@
-type OpenSource=(project:File,container:string)=>Promise<boolean>;
+type OpenSource=(project:File,container:File)=>Promise<boolean>;
 
 /** Keep the picker in the click handler, with the archive reader loaded on demand. */
 export function recoverProject(open:OpenSource, onError:(message:string)=>void, original?:File){
   const inspect=async(file:File)=>{
     try{
       const {showExportRecovery}=await import('./large-export-inspector');
-      showExportRecovery(file,source=>open(source,file.name));
+      showExportRecovery(file,source=>open(source,file));
     }catch(error){onError(error instanceof Error?error.message:String(error));}
   };
   if(original){void inspect(original);return;}

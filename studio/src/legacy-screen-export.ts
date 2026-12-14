@@ -2,12 +2,16 @@ import {unzipSync} from 'fflate';
 import {md5} from '@noble/hashes/legacy';
 import {bytesToHex} from '@noble/hashes/utils';
 import type {CompatibilityCore,NativeSparkExport} from './core';
+import {warpMaterials} from './legacy-warp-profile';
 import {legacyNativeComponents} from './legacy-screen-program';
 import {legacyPointBinding} from './source-particles';
 import {glbPrimitiveMaterials} from './glb-surfaces.mjs';
 import {nativeUiPreview} from './native-ui-preview';
 import {scriptTextureCycle} from './script-texture-cycle';
-import {writeEffectProfiles,writeSparkProject} from './spark-export-zip.mjs';
+import {writeEffectProfiles,writeSparkProject,omitProjectFiles} from './spark-export-zip.mjs';
+import {unreferencedMedia} from './project-media';
+import {legacyRectangle,earlyScreenVersions} from './legacy-rectangle';
+import {inlineEnvironment,inlineTextBridge,inlineImageSettings,inlineBasicETC,validLegacyFaceCopy} from './legacy-inline';
 
 type Row=Record<string,any>;
 const children=(node:Row):Row[]=>node.children??[];
@@ -47,10 +51,11 @@ function lowerScene(node:Row,version:number,cameras:string[],tracker?:Row):Row{
   const models:Record<string,string>={device:'sceneObject',microphone_model:'sceneObject',camera:'camera',
     focalDistance:'focalDistance',ambient_light_source_model:'ambientLightSource',directional_light_source_model:'directionalLightSource',
     composition_model:'canvas',rectangle_model:'image',facetracker:'facetracker',emitter:'particleSystem',
-    ...(version===67?{sceneObject:'sceneObject',plane:'plane',facehigh:'facehigh'}:{}),
-    ...(version===68?{sceneObject:'sceneObject','3_d_object_instance_model':'sceneObject',mesh:'mesh',facehigh:'facehigh'}:{})};
+    ...(version===74||version===135?{facehigh:'facehigh'}:{}),
+    ...([67,73].includes(version)?{sceneObject:'sceneObject',plane:'plane',facehigh:'facehigh'}:{}),
+    ...([68,73].includes(version)?{sceneObject:'sceneObject','3_d_object_instance_model':'sceneObject',mesh:'mesh',facehigh:'facehigh'}:{})};
   const modelName=models[node.modelName];
-  const facePass=version===68&&modelName==='facehigh'?({5:'retouchingProcessor',8:'preProcessorWarp'} as Record<number,string>)[node.renderPass]:undefined;
+  const facePass=[68,74,135].includes(version)&&modelName==='facehigh'?({5:'retouchingProcessor',8:'preProcessorWarp'} as Record<number,string>)[node.renderPass]:undefined;
   const implicit2d=version===66&&modelName==='image';
   const implicitOutput=implicit2d||version===66&&['camera','focalDistance'].includes(modelName);
   const animationMask={modelName:'animationMask',...Object.fromEntries(Object.entries(node.animationMask??{}).filter(([,value])=>value===true))};
@@ -70,10 +75,10 @@ function lowerScene(node:Row,version:number,cameras:string[],tracker?:Row):Row{
   }
   if(modelName.endsWith('LightSource')){
     Object.assign(out,{color:argb(node.color),layers:[],uses_layers:true});
-    if(version!==67||node.intensity!==1)out.intensity=Math.fround(node.intensity);
+    if(![67,73].includes(version)||node.intensity!==1)out.intensity=Math.fround(node.intensity);
   }
   if(modelName==='facetracker'){
-    if(![66,67,68,73].includes(version)||!Number.isInteger(node.faceId)||node.faceId<0||node.faceId>(version===68?4:0))throw Error('Unsupported legacy face tracker.');
+    if(![66,67,68,73,74,135].includes(version)||!Number.isInteger(node.faceId)||node.faceId<0||node.faceId>(version===68?4:0))throw Error('Unsupported legacy face tracker.');
     out.materialIdentifier='';
     if(node.faceId!==0)out.faceId=node.faceId;
   }
@@ -102,7 +107,8 @@ function lowerScene(node:Row,version:number,cameras:string[],tracker?:Row):Row{
       const shapes=children(blend);
       if(tracker?.identifier!==node.drivingTrackerIdentifier||slot!==tracker?.faceId||!node.isMaterialIdentifierEnabled||
         typeof node.materialIdentifier!=='string'||!node.materialIdentifier||node.drawHalo!==true||
-        node.faceDistortionMode!==1||node.faceMeshResolution!==2||node.eyesMode!==2||node.mouthMode!==2||
+        node.faceDistortionMode!==1||node.faceMeshResolution!==2||
+        ![node.eyesMode,node.mouthMode].every(mode=>mode===2||version===74&&mode===3||version===135&&mode===1)||
         children(node).length!==1||shapes.length>64||facePass==='retouchingProcessor'&&shapes.length)
         throw Error('Unsupported legacy camera face pass on '+node.name+'.');
       const targets=shapes.map(shape=>{
@@ -113,9 +119,25 @@ function lowerScene(node:Row,version:number,cameras:string[],tracker?:Row):Row{
           ...(shape.weight?{weight:shape.weight}:{})};
       });
       if(slot!==0)out.faceId=slot;
+      const indices=(mode:number)=>mode===1?'patched':mode===3?'empty':'filled';
       return {...out,materialIdentifier:node.materialIdentifier,renderPass:facePass,faceDistortionMode:'vertex',
-        faceDistortionStrength:1,indicesType:{modelName:'faceIndices',eyes:'filled',mouth:'filled',halo:'on'},
+        faceDistortionStrength:1,indicesType:{modelName:'faceIndices',eyes:indices(node.eyesMode),mouth:indices(node.mouthMode),halo:'on'},
         children:[group('blendShapes',targets),transform(node.transform)]};
+    }
+    if(version===73){
+      // A material-free extraction mesh supplies the face texture but the
+      // device scene hides its geometry. A painted mesh remains visible.
+      const extracted=node.extractedTextureIdentifiers??[];
+      const eyes=node.eyesMode===2?'filled':node.eyesMode===3?'empty':node.eyesMode===1&&extracted.length?'patched':undefined;
+      const mouth=node.mouthMode===2?'filled':node.mouthMode===3?'empty':node.mouthMode===1&&extracted.length?'patched':undefined;
+      if(!eyes||!mouth||node.drawHalo||node.faceDistortionMode!==1||node.faceMeshResolution!==2||
+         !tracker||tracker.identifier!==node.drivingTrackerIdentifier||!node.isMaterialIdentifierEnabled||
+         !Array.isArray(extracted)||extracted.length>1||Boolean(node.materialIdentifier)===!!extracted.length||
+         children(node).length!==1||children(section(node,'blend_shapes_model')).length)
+        throw Error('Unsupported face extraction or paint settings on '+node.name+'.');
+      return {...out,...(extracted.length?{hidden:true}:{}),materialIdentifier:node.materialIdentifier??'',
+        faceDistortionMode:'vertex',faceDistortionStrength:1,indicesType:{modelName:'faceIndices',eyes,mouth,halo:'off'},
+        children:[group('blendShapes'),transform(node.transform)]};
     }
     if(version!==67)throw Error('Unsupported SDK 68 face mesh pass.');
     if(!node.hidden||node.drawHalo||node.eyesMode!==3||node.mouthMode!==3||
@@ -130,16 +152,11 @@ function lowerScene(node:Row,version:number,cameras:string[],tracker?:Row):Row{
     if(node.spaceMode!==0||node.sizingMode!==0||!Number.isFinite(node.width)||!Number.isFinite(node.height))throw Error('Expected a full-screen camera canvas.');
     Object.assign(out,{renderMode:'screenSpace',width:node.width,height:node.height});
   }
+  let pose=node.transform;
   if(modelName==='image'){
-    if(node.horizontalAlignment!==1||node.verticalAlignment!==1||node.fillMode!==0||!node.usesFlexibleWidth||!node.usesFlexibleHeight||
-      node.rotation!==0||node.scaleX!==1||node.scaleY!==1||node.positionX?.value!==0||node.positionY?.value!==0||
-      ['pinnedBottom','pinnedTop','pinnedLeft','pinnedRight'].some(key=>node[key])||!node.isMaterialIdentifierEnabled)
-      throw Error('The legacy writer expects a centered full-width and full-height rectangle.');
-    const dimen=(unit:string,value?:number)=>({modelName:'dimen',unit,value});
-    const size=(axis:string)=>version<73?{[axis]:dimen('percent',100)}:{[axis]:100,[axis+'Unit']:'percent'};
-    Object.assign(out,{...size('width'),...size('height'),horizontalAlignment:'center',verticalAlignment:'center',scalingOption:'ignore',
-      marginBottom:dimen('m'),marginTop:dimen('m'),marginStart:dimen('m'),marginEnd:dimen('m'),
-      xOffset:dimen(version===66?'m':'px'),yOffset:dimen(version===66?'m':'px'),materialIdentifier:node.materialIdentifier});
+    const layout=legacyRectangle(node,version);
+    Object.assign(out,layout.fields);
+    pose=layout.pose;
   }
   if(modelName==='mesh'){
     const surfaces=section(node,'surfaces');
@@ -153,7 +170,7 @@ function lowerScene(node:Row,version:number,cameras:string[],tracker?:Row):Row{
       const {identifier,name,materialIdentifier}=surface;
       return {modelName:'surface',identifier,name,materialIdentifier,joints:[]};
     })),...children(node).filter(child=>child.modelName==='blend_shapes_model').map(()=>group('blendShapes')),transform(node.transform)];
-  }else out.children=[...children(node).map(child=>lowerScene(child,version,cameras,modelName==='facetracker'?node:tracker)),transform(node.transform)];
+  }else out.children=[...children(node).map(child=>lowerScene(child,version,cameras,modelName==='facetracker'?node:tracker)),transform(pose)];
   return out;
 }
 function lowerMaterial(node:Row,diffuseTextures:Set<string>,matteTextures:Set<string>,version:number){
@@ -161,7 +178,7 @@ function lowerMaterial(node:Row,diffuseTextures:Set<string>,matteTextures:Set<st
   const blendMode=({0:'add',1:'subtract',2:'multiply',4:'replace',5:'alpha'} as Record<number,string>)[node.blendMode];
   if(node.modelName!=='defaultMaterial'||node.cullMode!==0||node.doubleSided||node.alphaTestEnabled||node.emissiveEnabled||
     (!matte&&(node.invertMultiply||node.isMultiplyTextureIdentifierEnabled))||node.multiplyMode!==2||node.colorEncoding!==0||node.writesToColorBuffer!==15||
-    (!blendMode||node.blendMode===1&&!(version===68&&matte)||node.blendMode===2&&version!==73||node.blendMode===0&&![67,68].includes(version))||
+    (!blendMode||node.blendMode===1&&!(version===68&&matte||version===73&&!matte)||node.blendMode===2&&version!==73||node.blendMode===0&&![67,68].includes(version))||
     ['Emissive','Normal','Reflective','Specular'].some(role=>node['is'+role+'TextureIdentifierEnabled']))
     throw Error('Unsupported legacy screen material '+node.name+'.');
   const out:Row={modelName:'defaultMaterial',name:node.name,identifier:node.identifier,blendMode,
@@ -197,27 +214,32 @@ function lowerLegacyFacePassMaterial(node:Row,textures:Set<string>){
     ...(retouch?{skinSmoothingFactor:node.smoothingFactor,fullScreen:node.fullFrameSmoothing}:{})};
 }
 
-function lowerLegacyPbr(node:Row,environments:Row[],textures:Set<string>,patchMaterials:Set<string>){
+function lowerLegacyPbr(node:Row,environments:Row[],textures:Set<string>,patchMaterials:Set<string>,version:number,diffuseTextures:Set<string>){
   const pair=environments.filter(env=>env.identifier===node.environmentTextureName);
-  if(pair.length!==1||!node.environmentEnabled||!node.isEnvironmentTextureIdentifierEnabled||
+  const plain=version===73&&!node.environmentEnabled&&!node.isEnvironmentTextureIdentifierEnabled&&!node.environmentTextureName;
+  if((!plain&&(pair.length!==1||!node.environmentEnabled||!node.isEnvironmentTextureIdentifierEnabled))||
     node.isDiffuseEnvironmentTextureIdentifierEnabled||node.isSpecularEnvironmentTextureIdentifierEnabled||
-    node.occlusionStrength!==0||node.roughnessFactor!==0||node.alphaTestEnabled||node.doubleSided||node.cullMode!==0||
+    node.occlusionStrength!==0||(plain?(!Number.isFinite(node.roughnessFactor)||node.roughnessFactor<0||node.roughnessFactor>1):node.roughnessFactor!==0)||
+    node.alphaTestEnabled||node.doubleSided||node.cullMode!==0||
     ![4,5].includes(node.blendMode)||node.colorEncoding!==1||node.writesToColorBuffer!==15||node.transparency!==1||
     node.vertexColorEnabled||node.emissiveEnabled||['Diffuse','Emissive','MetallicRoughness','Normal'].some(role=>node['is'+role+'TextureIdentifierEnabled'])||
-    (node.isBaseColorTextureIdentifierEnabled&&!patchMaterials.has(node.identifier))||node.baseColorTextureName)
+    (node.isBaseColorTextureIdentifierEnabled&&!patchMaterials.has(node.identifier)&&!node.baseColorTextureName)||
+    (node.baseColorTextureName&&(!node.isBaseColorTextureIdentifierEnabled||version!==73||!diffuseTextures.has(node.baseColorTextureName))))
     throw Error('Unsupported legacy PBR settings on '+node.name+'.');
-  const {diffuseEnvironmentTextureIdentifier:diffuse,specularEnvironmentTextureIdentifier:specular}=pair[0];
-  if(!textures.has(diffuse)||!textures.has(specular)||!pair[0].isDiffuseEnvironmentTextureIdentifierEnabled||
-    !pair[0].isSpecularEnvironmentTextureIdentifierEnabled)throw Error('Legacy PBR environment pair is incomplete.');
+  const {diffuseEnvironmentTextureIdentifier:diffuse,specularEnvironmentTextureIdentifier:specular}=pair[0]??{};
+  if(!plain&&(!textures.has(diffuse)||!textures.has(specular)||!pair[0].isDiffuseEnvironmentTextureIdentifierEnabled||
+    !pair[0].isSpecularEnvironmentTextureIdentifierEnabled))throw Error('Legacy PBR environment pair is incomplete.');
   for(const role of ['diffuse','specular'])if(Object.values(node[role+'EnvironmentTextureTransform']??{}).some(value=>value!==0))
     throw Error('Unsupported legacy environment rotation.');
   if(!Number.isInteger(node.baseColorFactor)||node.baseColorFactor<0||node.baseColorFactor>0xffffffff||!Number.isFinite(node.metallicFactor))
     throw Error('Invalid legacy PBR color or metalness.');
   const out:Row={modelName:node.modelName,name:node.name,identifier:node.identifier,
     blendMode:node.blendMode===5?'alpha':'replace',cullMode:'back',lightingParams:{modelName:'materialLightingParams'},
-    diffuseEnvironmentTextureName:diffuse,specularEnvironmentTextureName:specular,
+    ...(version===73?{diffuseEnvironmentTextureTransform:{modelName:'rotation3D'},specularEnvironmentTextureTransform:{modelName:'rotation3D'}}:{}),
+    ...(plain?{roughnessFactor:Math.fround(node.roughnessFactor)}:{diffuseEnvironmentTextureName:diffuse,specularEnvironmentTextureName:specular}),
     emissiveFactor:argb(node.emissiveFactor),metallicFactor:Math.fround(node.metallicFactor)};
   if(node.baseColorFactor!==0xffffffff)out.baseColorFactor=node.baseColorFactor;
+  if(node.baseColorTextureName)out.baseColorTextureName=node.baseColorTextureName;
   for(const flag of ['readDepth','writeDepth'])if(node[flag])out[flag]=true;
   for(const slot of ['baseColor','diffuse','emissive','metallicRoughness','normal']){
     const key=slot+'TextureTransform';out[key]=textureTransform(node[key]);
@@ -229,17 +251,26 @@ function lowerLegacyPbr(node:Row,environments:Row[],textures:Set<string>,patchMa
 export async function compileLegacyScreenExport(core:CompatibilityCore,saved:NativeSparkExport,name:string):Promise<NativeSparkExport>{
   if(!name||/[\\/:*?"<>|\x00-\x1f]/.test(name)||name==='.'||name==='..')throw Error('Choose a valid effect name.');
   const now=new Date(),editable=saved.extension==='arprojpkg'?saved.bytes:writeSparkProject({[name+'.arproj']:saved.bytes},new Map(),now.getTime());
-  const outer=unzipSync(editable),entries=Object.keys(outer).filter(path=>!path.endsWith('/'));
+  let outer=unzipSync(editable),entries=Object.keys(outer).filter(path=>!path.endsWith('/'));
   const projects=entries.filter(path=>path.endsWith('.arproj'));
   if(projects.length!==1||projects[0].includes('/'))throw Error('Expected one root editable project.');
-  const source=unzipSync(outer[projects[0]]);
+  let source=unzipSync(outer[projects[0]]);
   if(!source['main.json'])throw Error('This legacy export profile needs an inline document.');
-  const root=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(source['main.json']));
+  let root=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(source['main.json']));
   const version=root.version?.prod;
-  if(![66,67,68,73,96,98].includes(version)||root.modelName!=='document'||root.isBlockDocument||root.measurementUnit!==0||
+  const blockWarp=version===135;
+  if(blockWarp){
+    const {inlineWarpBlock}=await import('./legacy-warp-block');
+    ({root,source,outer}=inlineWarpBlock(outer,source,projects[0]));
+    entries=Object.keys(outer);
+  }
+  if((!earlyScreenVersions.has(version)&&version!==74&&!blockWarp)||root.modelName!=='document'||root.isBlockDocument||root.measurementUnit!==0||
     !Number.isFinite(root.cameraNear)||!Number.isFinite(root.cameraFar))throw Error('Unsupported legacy screen document.');
   const sections=new Set(['textures','materials','scene','layers','patch_graphs_model','scripts_model']);
-  if(version===68)for(const section of ['prefabs','3_d_objects_model','asset_collections_model','exportConfig','patch_assets_model'])sections.add(section);
+  const meshProfile=version===73&&children(root).some(n=>n.modelName==='prefabs'&&children(n).length);
+  const inline=inlineEnvironment(root);
+  const hasAssets=version===68||version===74||blockWarp||meshProfile||inline;
+  if(hasAssets)for(const section of ['prefabs','3_d_objects_model','asset_collections_model',...(meshProfile&&!inline?[]:['exportConfig','patch_assets_model'])])sections.add(section);
   else{
     if(version>=96)sections.add('exportConfig');
     if(Object.keys(source).length!==1)throw Error('Unexpected legacy inline resources.');
@@ -249,24 +280,27 @@ export async function compileLegacyScreenExport(core:CompatibilityCore,saved:Nat
   const scripted=scripts.some(child=>child.modelName!=='script_bridging_variables_model'||children(child).length);
   const controls=scripted?nativeUiPreview(project,core):undefined;
   const textureCycle=scripted&&!controls?scriptTextureCycle(project,core):undefined;
-  const supportedScript=controls||textureCycle;
+  const bridge=inline&&scripted?inlineTextBridge(scripts,section(root,'manifest')):undefined;
+  const supportedScript=controls||textureCycle||bridge;
   if(textureCycle)sections.add('exportConfig');
   for(const child of children(root))if(child.sectionFileLocation||(!sections.has(child.modelName)&&children(child).length))
     throw Error('Legacy export does not yet support '+child.modelName+'.');
-  if((scripted||version>=96)&&!supportedScript)throw Error('This legacy export profile requires a supported effect script and patch ports.');
+  if((scripted||version>=96&&!blockWarp)&&!supportedScript)throw Error('This legacy export profile requires a supported effect script and patch ports.');
   const script=scripts.find(child=>child.modelName==='script');
   if(supportedScript&&(!script||scripts.filter(child=>child.modelName==='script').length!==1||
     scripts.some(child=>!['script','script_bridging_variables_model'].includes(child.modelName))))
     throw Error('Expected one preserved effect script.');
   const graphs=project.nodes.filter(node=>node.model==='patch_graph_model');
   if(graphs.length!==1)throw Error('Expected one inline patch graph.');
-  const components=legacyNativeComponents(project,graphs[0],new Set(controls?.names),new Set(textureCycle?[textureCycle.pulse]:[]));
+  const components=blockWarp?[]:legacyNativeComponents(project,graphs[0],bridge?.output??new Set(controls?.names),
+    bridge?.triggers??new Set(textureCycle?[textureCycle.pulse]:[]),bridge?.bools,bridge?.inputs);
   const cameras:string[]=[],textures=children(section(root,'textures'));
-  const environments=version===68?textures.filter(node=>node.modelName==='environment_texture_model'):[];
-  const environmentImages=version===68?textures.filter(node=>node.modelName==='texture'&&node.coordMapping===1):[];
+  const environments=version===68||inline?textures.filter(node=>node.modelName==='environment_texture_model'):[];
+  const environmentImages=version===68||inline?textures.filter(node=>node.modelName==='texture'&&node.coordMapping===1):[];
   const cameraRows=textures.filter(node=>node.modelName==='cameraTexture');
   const preservedNames=new Set(controls?.icons.map(icon=>icon.name)??textureCycle?.names);
-  const preservedImages=textures.filter(node=>node.modelName==='texture'&&preservedNames.has(node.name));
+  const retained=inline?inlineImageSettings(textures,children(section(root,'exportConfig'))):new Set<string>();
+  const preservedImages=textures.filter(node=>node.modelName==='texture'&&(preservedNames.has(node.name)||retained.has(node.identifier)));
   if(textureCycle){
     const config=children(section(root,'exportConfig'));
     for(const image of preservedImages){
@@ -280,11 +314,12 @@ export async function compileLegacyScreenExport(core:CompatibilityCore,saved:Nat
   }
   const imageRows=textures.filter(node=>node.modelName==='texture'&&!environmentImages.includes(node)&&!preservedImages.includes(node));
   const matteRows=textures.filter(node=>node.modelName==='personSegmentationTexture');
-  if(cameraRows.length+imageRows.length+preservedImages.length+matteRows.length+environmentImages.length+environments.length!==textures.length||
-    (imageRows.length&&![66,67,68,73].includes(version))||
+  const faceTextures=version===73?textures.filter(node=>node.modelName==='image_sourced_texture_model'):[];
+  if(cameraRows.length+imageRows.length+preservedImages.length+matteRows.length+environmentImages.length+environments.length+faceTextures.length!==textures.length||
+    (imageRows.length&&![66,67,68,73,74,135].includes(version))||
     (matteRows.length&&![67,68,73].includes(version)))
     throw Error('Unsupported legacy texture source.');
-  const diffuseTextures=new Set<string>([...cameraRows,...imageRows].map(node=>node.identifier));
+  const diffuseTextures=new Set<string>([...cameraRows,...imageRows,...faceTextures,...(inline?preservedImages:[])].map(node=>node.identifier));
   const scene=section(root,'scene');
   const loweredScene=children(scene).map(node=>lowerScene(node,version,cameras));
   if(cameras.length!==1||cameraRows.some(node=>node.sourceSceneObjectIdentifier!==cameras[0]))throw Error('Expected one camera source.');
@@ -294,9 +329,10 @@ export async function compileLegacyScreenExport(core:CompatibilityCore,saved:Nat
     if(fields.prototype==='builtin.shaders.baseColorTextureSlot')patchMaterials.add(fields.dataModelIdentifier);
   }
   const hdrTextures=new Set<string>(environmentImages.filter(node=>node.colorEncoding===2&&!node.excludeDuringExport).map(node=>node.identifier));
-  const matteTextures=new Set<string>(matteRows.map(row=>row.identifier));
-  const materialRows=children(section(root,'materials')).map(node=>version===68&&node.modelName==='metallicRoughnessPbrMaterial'
-    ?lowerLegacyPbr(node,environments,hdrTextures,patchMaterials):version===68&&
+  const matteTextures=new Set<string>([...matteRows,...(inline?imageRows:[])].map(row=>row.identifier));
+  const availableMaterials=version===74||blockWarp?warpMaterials(root,outer):children(section(root,'materials'));
+  const materialRows=availableMaterials.map(node=>hasAssets&&node.modelName==='metallicRoughnessPbrMaterial'
+    ?lowerLegacyPbr(node,environments,hdrTextures,patchMaterials,version,diffuseTextures):[68,74,135].includes(version)&&
       ['blend_shape_to_warp_map_material_model','retouchingMaterial'].includes(node.modelName)
       ?lowerLegacyFacePassMaterial(node,new Set(imageRows.map(row=>row.identifier))):lowerMaterial(node,diffuseTextures,matteTextures,version));
   const sceneNodes=loweredScene.flatMap(function descendants(node):Row[]{return [node,...children(node).flatMap(descendants)];});
@@ -308,20 +344,36 @@ export async function compileLegacyScreenExport(core:CompatibilityCore,saved:Nat
   const facePrefabs=new Set(cameraFaces.flatMap(face=>children(section(face,'blendShapes')).map(shape=>shape.prefabIdentifier)));
   const particleNodes=sceneNodes.filter(node=>node.modelName==='particleSystem');
   const trackers=sceneNodes.filter(node=>node.modelName==='facetracker');
+  if(version===73){
+    const faces=project.nodes.filter(n=>n.model==='facehigh').map(n=>JSON.parse(n.properties_json));
+    for(const face of faces){
+      for(const id of face.extractedTextureIdentifiers??[]){
+        if(faceTextures.filter(t=>t.identifier===id&&t.sourceSceneObjectIdentifier===face.identifier).length!==1)
+          throw Error('Missing or misbound face extraction texture.');
+      }
+    }
+    for(const t of faceTextures){
+      const sources=faces.filter(f=>f.identifier===t.sourceSceneObjectIdentifier&&f.extractedTextureIdentifiers?.includes(t.identifier));
+      if(sources.length!==1||!validLegacyFaceCopy(t,sources[0]))
+        throw Error('Missing or misbound face texture source.');
+    }
+    if(sceneNodes.some(n=>['plane','facehigh'].includes(n.modelName)&&n.materialIdentifier&&!materialRows.some(m=>m.identifier===n.materialIdentifier)))
+      throw Error('Missing legacy face or plane material.');
+  }
   if(particleNodes.some(node=>!materialRows.some(material=>material.identifier===node.materialIdentifier)))
     throw Error('Missing authored particle material.');
   const nestedFiles=new Set(['main.json']),preservedAssets:Record<string,Uint8Array>={};
   const expectedFiles=new Set(projects);
-  if(version===68){
+  if(hasAssets){
     for(const group of children(root).filter(row=>row.modelName==='patch_assets_model'||row.modelName==='asset_collections_model')){
       for(const row of children(group)){
         const path=row.assetLocator;
         if(row.modelName==='patch_data_base_model'&&row.isExternalAsset===true&&
-          typeof path==='string'&&/^patches\/[\w.-]+\.arp$/i.test(path)&&outer[path]){
+          typeof path==='string'&&/^patches\/[\w .-]+\.arp$/i.test(path)&&outer[path]){
           expectedFiles.add(path);
           if(!row.excludeDuringExport)preservedAssets[bytesToHex(md5(outer[path]))+'.arp']=outer[path];
         }else if(row.modelName==='asset_collection_model'&&row.excludeDuringExport===true&&
-          typeof path==='string'&&/^objects\/(?:[^/]+\/)+[^/]+\.fbx$/i.test(path)&&
+          typeof path==='string'&&/^objects\/(?:[^/]+\/)+[^/]+\.(fbx|dae)$/i.test(path)&&
           !/(?:^|\/)\.\.?($|\/)|[:\\]/.test(path)&&outer[path]){
           expectedFiles.add(path);
         }
@@ -338,7 +390,7 @@ export async function compileLegacyScreenExport(core:CompatibilityCore,saved:Nat
     scriptFile=bytesToHex(md5(compiled))+'_compiled.js';preservedAssets[scriptFile]=compiled;expectedFiles.add(path);
     if(outer['scripts/tsconfig.json'])expectedFiles.add('scripts/tsconfig.json');
   }
-  const prefabs=version===68?children(section(root,'prefabs')).map(node=>{
+  const prefabs=hasAssets?children(section(root,'prefabs')).map(node=>{
     const raw=source[node.assetLocator],meshes=sceneNodes.filter(mesh=>mesh.modelName==='mesh'&&mesh.prefabIdentifier===node.identifier);
     if(node.modelName!=='gltf'||!raw||!/^[\w-]+\.glb$/i.test(node.assetLocator)||node.isExternalAsset||node.excludeDuringExport||(!meshes.length&&!facePrefabs.has(node.identifier)))
       throw Error('Unsupported compiled mesh prefab.');
@@ -354,8 +406,10 @@ export async function compileLegacyScreenExport(core:CompatibilityCore,saved:Nat
   if(sceneNodes.some(node=>node.modelName==='mesh'&&!prefabs.some(prefab=>prefab.identifier===node.prefabIdentifier)))
     throw Error('Missing authored prefab.');
   if([...facePrefabs].some(id=>!prefabs.some(prefab=>prefab.identifier===id)))throw Error('Missing authored face blend-shape prefab.');
-  const texturesForPlayback:Row[]=[...cameraRows,...matteRows].map(node=>{
+  const texturesForPlayback:Row[]=[...cameraRows,...matteRows,...faceTextures].map(node=>{
     const {identifier,name}=node;
+    // The missing 'r' is the spelling in SDK 73 device records.
+    if(node.modelName==='image_sourced_texture_model')return {modelName:'souceImageRegionTexture',identifier,name,sourceIdentifier:node.sourceSceneObjectIdentifier,...(node.copyMode===1?{copyMode:'boundingBox2d'}:{})};
     if(node.modelName==='cameraTexture')return {modelName:'cameraTexture',identifier,name};
     if((node.modelType??0)!==0||node.sourceIdentifier||!Number.isFinite(node.dilationKernelWidth)||node.dilationKernelWidth<0||
       !Number.isFinite(node.edgeSoftness)||node.edgeSoftness<0||node.edgeSoftness>1)
@@ -397,9 +451,11 @@ export async function compileLegacyScreenExport(core:CompatibilityCore,saved:Nat
   for(const {node,fileName} of environmentFiles){
     if(!preservedAssets[fileName])throw Error('Excluded environment preview lacks its shared runtime image.');
     texturesForPlayback.push({modelName:'texture',name:node.name,identifier:node.identifier,fileName,
-      originalWidth:node.width,originalHeight:node.height,colorEncoding:node.colorEncoding===2?'RGBD':'linear',
-      alphaPremultiplicationMode:'none',coordMapping:'equirectangular',filter:node.filter===3?'trilinear':'bilinear',
-      sWrapMode:'repeat',tWrapMode:'clamp'});
+      originalWidth:node.width,originalHeight:node.height,
+      ...(inline&&node.colorEncoding===0?{}:{colorEncoding:node.colorEncoding===2?'RGBD':'linear'}),
+      alphaPremultiplicationMode:'none',coordMapping:'equirectangular',
+      ...(inline&&node.filter===1?{}:{filter:node.filter===3?'trilinear':'bilinear'}),
+      sWrapMode:'repeat',...(inline?{}:{tWrapMode:'clamp'})});
   }
   if(Object.keys(source).some(path=>!nestedFiles.has(path)))throw Error('Unsupported embedded legacy resource.');
   const layers=children(section(root,'layers')).map((node,index,all)=>({
@@ -425,6 +481,7 @@ export async function compileLegacyScreenExport(core:CompatibilityCore,saved:Nat
   if(controls)for(const flag of ['effectUsesJavaScriptScripting','effectUsesJavascriptToPatchesBridging',
     'effectUsesNativeUIControl','effectUsesNativeUIControlPicker','effectUsesNativeUIControlSlider','effectUsesPersistence'])flags.add(flag);
   if(textureCycle)for(const flag of ['effectUsesJavaScriptScripting','effectUsesJavascriptToPatchesBridging'])flags.add(flag);
+  if(bridge)for(const flag of ['effectUsesNativeUIControl','effectUsesNativeUIControlEditableText','effectUsesJavascriptToPatchesBridging'])flags.add(flag);
   if(Object.entries(manifest).some(([key,value])=>key.startsWith('effectUses')&&value===true&&!flags.has(key))||
      manifest.touchGesturesSupportsRawTouch||manifest.touchGesturesSupportsLongPress||manifest.touchGesturesSupportsRotate)
     throw Error('Unsupported legacy effect capabilities.');
@@ -435,7 +492,7 @@ export async function compileLegacyScreenExport(core:CompatibilityCore,saved:Nat
          !Number.isInteger(manifest.faceTrackerMaxFaces)||manifest.faceTrackerMaxFaces<1||manifest.faceTrackerMaxFaces>5||
          trackers.some(tracker=>(tracker.faceId??0)>=manifest.faceTrackerMaxFaces)))throw Error('Unsupported face tracker capability.');
     capabilities.push({name:'faceTracker',config:{maxFaces:manifest.faceTrackerMaxFaces,minVersion:10}});
-    if(version!==68&&!(version<=67&&particleNodes.length))capabilities.push({name:'faceTracker3D'});
+    if(!hasAssets&&!(version<=67&&particleNodes.length))capabilities.push({name:'faceTracker3D'});
   }else if(manifest.effectUsesFaceTracker||manifest.effectUsesFaceTracker3D)throw Error('The face tracker capability needs a tracker.');
   const touch=version<73?{name:'touchGestures',config:{tapGesture:!!manifest.touchGesturesSupportsTap}}:{name:'touchGestures'};
   if(version===67&&manifest.effectUsesTouchGestures)capabilities.push(touch);
@@ -462,16 +519,21 @@ export async function compileLegacyScreenExport(core:CompatibilityCore,saved:Nat
     [manifest.touchGesturesSupportsTap,'tapGestures'],[manifest.effectUsesVisualShadersSdf,'visualShadersSdf'],
     [manifest.touchGesturesSupportsPan,'panGestures'],[manifest.effectUsesVisualShaders,'visualShaders']]){
     if(capability==='visualShaders'&&version===67&&particleNodes.length)capabilities.push({name:'particleSystem'});
-    if(enabled)capabilities.push({name:capability});
+    if(enabled&&!(bridge&&capability==='visualShaders'))capabilities.push({name:capability});
   }
   if(version===67&&particleNodes.length&&trackers.length)capabilities.push({name:'faceTracker3D'});
   if(version===66&&particleNodes.length){
     capabilities.push({name:'particleSystem'});
     if(trackers.length)capabilities.push({name:'faceTracker3D'});
   }
-  if(version===68){
+  if(bridge)capabilities.push({name:'nativeUIControl'},{name:'nativeUIControlEditableText'});
+  if(hasAssets){
     if(manifest.effectUsesImageBasedLighting)capabilities.push({name:'imageBasedLighting'});
     if(manifest.effectUsesPBRMaterial)capabilities.push({name:'pbrMaterial'});
+    if(bridge){
+      if(manifest.effectUsesVisualShaders)capabilities.push({name:'visualShaders'});
+      capabilities.push({name:'javascriptToVisualProgrammingBridging'});
+    }
     if(trackers.length)capabilities.push({name:'faceTracker3D'});
   }else if(manifest.effectUsesImageBasedLighting||manifest.effectUsesPBRMaterial)throw Error('Unsupported legacy lighting capability.');
   if(controls){
@@ -487,7 +549,8 @@ export async function compileLegacyScreenExport(core:CompatibilityCore,saved:Nat
   const files={project:name+'.arprojpkg',basic:name+'@uncompressed.arfx',etc:name+'@etc.arfx',pvr:name+'@pvr.arfx'};
   const target=section(root,'target').targetPlatforms;
   const header={files,projectName:files.project,projectFileVersion:root.version,
-    targetingPlatforms:controls&&Array.isArray(target)&&target.length&&target.every(value=>['facebook','instagram'].includes(value))?target:['facebook','instagram'],
+    targetingPlatforms:(controls||inline||blockWarp)&&Array.isArray(target)&&target.length&&target.every(value=>
+      ['facebook','instagram'].includes(value)||blockWarp&&['instagram_rtc','messenger_rtc'].includes(value))?target:['facebook','instagram'],
     creatorIdentifier:'Sparkle',creatorPlatform:'web',editorVersion:{codename:'Sparkle',version:'0.5.22',environment:'Release'},
     exportUnixTimestamp:Math.floor(now.getTime()/1000),exportDate:now.toISOString().slice(0,19)+'+0000'};
   const runtime={format:'fbfx',modelName:'document',version:30,scriptingWorldUnit:'m',cameraIdentifier:cameras[0],
@@ -500,50 +563,85 @@ export async function compileLegacyScreenExport(core:CompatibilityCore,saved:Nat
     if(typeof locator!=='string'||!/^textures\/(?:[^/]+\/)*[^/]+\.png$/i.test(locator)||
       /(?:^|\/)\.\.?($|\/)|[:\\]/.test(locator)||!raw||node.colorEncoding!==0||node.coordMapping!==0||
       node.isExternalAsset!==true||node.alphaPremultiplicationMode!==2||
-      (!earlyBilinear&&!(version===67?[0,1,2,3].includes(node.filter):node.filter===(version===66?0:1)))||node.targetSize!==4||
+      ![0,1,2,3].includes(node.filter)||node.targetSize!==4||
       node.compressionType!==0||node.compressionQuality!==0||node.excludeDuringExport||node.hasOfflineMipmaps||
-      ![0,1].includes(node.uWrapMode)||![0,1].includes(node.vWrapMode))throw Error('Unsupported legacy file image settings.');
+      ![0,1,2].includes(node.uWrapMode)||![0,1,2].includes(node.vWrapMode))throw Error('Unsupported legacy file image settings.');
     const image=core.png(raw);
+    if((version===74||blockWarp)&&(image.width!==node.width||image.height!==node.height))
+      throw Error('The face warp PNG dimensions differ from the source.');
     const alpha=image.rgba.some((value,index)=>index%4===3&&value!==255);
-    if(version===67?(Math.max(image.width,image.height)>1024):
+    if(version===67||meshProfile||inline?(Math.max(image.width,image.height)>1024):
       image.width!==image.height||image.width<8||image.width>1024||
       (!earlyBilinear&&(image.width&(image.width-1))!==0)||
-      (alpha&&version!==73&&!(version===68&&cameraFaces.length)&&!earlyBilinear))throw Error('Unsupported legacy image dimensions or alpha.');
+      (alpha&&version!==73&&!([68,74,135].includes(version)&&cameraFaces.length)&&!earlyBilinear))throw Error('Unsupported legacy image dimensions or alpha.');
     if(!Number.isInteger(node.width)||!Number.isInteger(node.height)||node.width<=0||node.height<=0)
       throw Error('Invalid authored texture dimensions.');
     expectedFiles.add(locator);
-    const mobileSize=earlyBilinear||version===67?Math.max(8,2**Math.ceil(Math.log2(Math.max(image.width,image.height)))):undefined;
-    const mipmaps=version===67&&(node.filter===2||node.filter===3);
+    const mobileSize=earlyBilinear||version===67||meshProfile||inline?Math.max(8,2**Math.ceil(Math.log2(Math.max(image.width,image.height)))):undefined;
+    const mipmaps=node.filter===2||node.filter===3;
     const etcPunchThrough=version===67&&alpha&&image.rgba.every((value,index)=>index%4!==3||value===0||value===255);
-    return {node,raw,width:image.width,height:image.height,earlyBilinear,mobileSize,alpha:version===73||alpha,mipmaps,etcPunchThrough};
+    return {node,raw,width:image.width,height:image.height,earlyBilinear,mobileSize,alpha:version===73&&!inline||alpha,mipmaps,etcPunchThrough};
   });
-  if(entries.some(path=>!expectedFiles.has(path)&&!(version===68&&/^objects\/(?:[^/]+\/)+[^/]+\.(dae|png|jpe?g)$/i.test(path)&&
-    !/(?:^|\/)\.\.?($|\/)|[:\\]/.test(path))))throw Error('Unexpected packaged legacy asset.');
+  const extra=entries.filter(path=>!expectedFiles.has(path)&&!(version===68&&/^objects\/(?:[^/]+\/)+[^/]+\.(dae|png|jpe?g)$/i.test(path)&&
+    !/(?:^|\/)\.\.?($|\/)|[:\\]/.test(path)));
+  const omitted=unreferencedMedia(scripted&&!bridge?[]:extra,outer,
+    bridge&&script?[root,new TextDecoder().decode(outer[script.assetLocator])]:root,true);
+  if(version===74&&!scripted){
+    // A repository README beside the project is documentation, not a device asset.
+    for(const path of extra)if(/^readme\.md$/i.test(path)&&!JSON.stringify(root).toLowerCase().includes(path.toLowerCase()))omitted.add(path);
+  }
+  if(meshProfile&&!scripted){
+    // SDK 73 kept the .dae and its embedded GLB but did not publish an
+    // unrelated SketchUp working file sitting beside the project. Never
+    // remove it from Save. Only skip an unreferenced, matching companion.
+    const references=JSON.stringify(root).normalize('NFC').toLowerCase();
+    const signature=[255,254,255,14,...Array.from('SketchUp Model').flatMap(c=>[c.charCodeAt(0),0])];
+    for(const path of extra){
+      const base=path.normalize('NFC').toLowerCase();
+      if(!/^[^./\\:\x00-\x1f][^/\\:\x00-\x1f]*\.skp$/.test(base)||
+         references.includes(base)||references.includes(encodeURIComponent(base).toLowerCase())||
+         !signature.every((b,i)=>outer[path][i]===b))continue;
+      const dae='/'+base.slice(0,-4)+'.dae';
+      if([...expectedFiles].some(f=>f.startsWith('objects/')&&f.normalize('NFC').toLowerCase().endsWith(dae)))omitted.add(path);
+    }
+  }
+  if(extra.some(path=>!omitted.has(path)))throw Error('Unexpected packaged legacy asset.');
   const base={...preservedAssets,'main.json':encode(runtime),'manifest.json':manifestBytes};
   let profiles:Record<'basic'|'etc'|'pvr',Record<string,Uint8Array>>={basic:base,etc:base,pvr:base};
   if(images.length){
     const {encodeLegacyMobileImages}=await import('./legacy-device-images');
+    // Source dimensions need not match metadata (for example a 16x16
+    // texture may contain an 8x8 image). Preserve the authored dimensions
+    // in FBFX, and encode the actual pixel extent for mobile.
+    const side=(img:typeof images[number])=>img.width===img.height?img.width:Math.min(128,img.mobileSize!);
     const encoded=await encodeLegacyMobileImages(images.map(img=>({bytes:img.raw,mime:'image/png',width:img.width,height:img.height,
-      alpha:img.alpha,etcSize:version===73?Math.min(64,img.width):img.mobileSize,pvrSize:img.mobileSize,
+      alpha:img.alpha,etcSize:inline?side(img):version===73&&img.width===img.height?Math.min(64,img.width):img.mobileSize,
+      pvrSize:inline?Math.max(8,side(img)):img.mobileSize,
       mipmaps:img.mipmaps,etcPunchThrough:img.etcPunchThrough})));
     profiles={basic:{...preservedAssets},etc:{...preservedAssets},pvr:{...preservedAssets}};
     for(const kind of ['basic','etc','pvr'] as const){
       const files=profiles[kind];
-      const fields=images.map(({node,raw,earlyBilinear},index)=>{
-        const payload=kind==='basic'?raw:encoded[index][kind],fileName=bytesToHex(md5(payload))+(kind==='basic'?'.png':'.ktx');
+      const fields=images.map(({node,raw,earlyBilinear,alpha},index)=>{
+        const compressed=inline&&!alpha;
+        const payload=kind==='basic'?(compressed?inlineBasicETC(encoded[index].etc):raw):encoded[index][kind];
+        const fileName=bytesToHex(md5(payload))+(kind==='basic'&&!compressed?'.png':'.ktx');
         files[fileName]=payload;
         return {modelName:'texture',name:node.name,identifier:node.identifier,fileName,originalWidth:node.width,originalHeight:node.height,
-          ...(version!==73?{colorEncoding:'linear',alphaPremultiplicationMode:'shouldPremultiply',
-            filter:version===67?['nearest','bilinear','bilinear+mipmap','trilinear'][node.filter]:
-              version===66&&!earlyBilinear?'nearest':'bilinear'}:{}),
-          ...(node.uWrapMode===1?{sWrapMode:'repeat'}:earlyBilinear||version===67||version===68&&cameraFaces.length?{sWrapMode:'clamp'}:{}),
-          ...(node.vWrapMode===1?{tWrapMode:'repeat'}:earlyBilinear||version===67||version===68&&cameraFaces.length?{tWrapMode:'clamp'}:{})};
+          ...(version!==73?{colorEncoding:'linear',alphaPremultiplicationMode:'shouldPremultiply'}:{}),
+          ...(version!==73||node.filter!==1?{filter:['nearest','bilinear','bilinear+mipmap','trilinear'][node.filter]}:{}),
+          ...(node.uWrapMode>0?{sWrapMode:node.uWrapMode===1?'repeat':'mirror'}:earlyBilinear||version===67||[68,74,135].includes(version)&&cameraFaces.length?{sWrapMode:'clamp'}:{}),
+          ...(node.vWrapMode>0?{tWrapMode:node.vWrapMode===1?'repeat':'mirror'}:earlyBilinear||version===67||[68,74,135].includes(version)&&cameraFaces.length?{tWrapMode:'clamp'}:{})};
       });
-      files['main.json']=encode({...runtime,children:ordered.map(row=>row.modelName==='textures'?group('textures',[...row.children,...fields]):row)});
+      const playback=[...texturesForPlayback,...fields];
+      if(inline){
+        const order=new Map(textures.map((t,i)=>[t.identifier,i]));
+        playback.sort((a,b)=>order.get(a.identifier)!-order.get(b.identifier)!);
+      }
+      files['main.json']=encode({...runtime,children:ordered.map(row=>row.modelName==='textures'?group('textures',playback):row)});
       files['manifest.json']=manifestBytes;
     }
   }
-  const bytes=writeEffectProfiles(header,editable,profiles,now.getTime());
+  const bytes=writeEffectProfiles(header,omitted.size?omitProjectFiles(editable,omitted):editable,profiles,now.getTime());
   const hash=await crypto.subtle.digest('SHA-256',bytes);
   return {extension:'arexport',bytes,sha256:Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')};
 }

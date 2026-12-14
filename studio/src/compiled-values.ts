@@ -38,7 +38,7 @@ export interface CompiledRuntimeProfile {
  requiredSdkVersion:string;
  manifest_fields?:CompiledManifestFields;
  unimplemented_features?:string[];
- /** This profile admits only source-backed classic PBR materials. */
+ /** Classic PBR with narrowly validated defaults alongside it. */
  pbrOnly?:boolean;
 }
 
@@ -127,6 +127,27 @@ export function compiledProfile(project:Project,core:CompatibilityCore,options:{
  const manifest=core.packageAssets(project.package,['manifest.json'])['manifest.json'];
  if(!manifest)throw new Error('Compiled package manifest is missing.');
  const documentJson=new TextDecoder('utf-8',{fatal:true}).decode(assetBytes(manifest.data_hex));
+ // The same restricted default-lighting profiles as Viewer. Individual
+ // materials, extraction geometry and light fields are checked at binding.
+ const saved=JSON.parse(documentJson);
+ if(saved?.version===1){
+  const lights=graph.objects.filter(o=>o.model.endsWith('LightSource'));
+  const simple=lights.every(o=>o.model==='ambientLightSource'||o.model==='directionalLightSource');
+  if(saved.requiredSdkVersion==='170.0'&&simple&&graph.materials.every(m=>m.model!=='metallicRoughnessPbrMaterial')&&
+     Object.values(project.preview.materials).some(m=>m.kind==='phong'&&m.image_textures?.diffuse))
+   return {name:'sdk170-textured-standard',requiredSdkVersion:'170.0',manifest_sha256:manifest.sha256};
+  if(saved.requiredSdkVersion==='148.0'&&simple&&
+     Object.values(project.preview.materials).some(m=>m.diffuse_texture_id?.startsWith('image_sourced_texture_model:')))
+   return {name:'sdk148-extracted-face-specular',requiredSdkVersion:'148.0',manifest_sha256:manifest.sha256};
+  // SDK 133 combines standard lit meshes, mesh particles and PBR in a single
+  // scene. The standard path still validates each material independently and
+  // never assigns a standard shader to PBR or particle-only texture bindings.
+  if(saved.requiredSdkVersion==='133.0'&&lights.length&&lights.every(o=>o.model==='directionalLightSource')&&
+     Array.isArray(saved.additionalEnabledChanges)&&saved.additionalEnabledChanges.length===0&&
+     Array.isArray(saved.capabilities)&&saved.capabilities.every((c:{name?:string})=>
+       ['faceTracker','skinSmoothing','faceWarp','faceTracker3D','particleSystem','pbrMaterial'].includes(c?.name??'')))
+   return {name:'sdk133-standard-directional',requiredSdkVersion:'133.0',manifest_sha256:manifest.sha256};
+ }
  const coronetProfile=preservedCoronetMaterialProfile(documentJson,manifest.sha256);
  if(coronetProfile)return coronetProfile;
  const hologramProfile=preservedHologramMaterialProfile(documentJson,manifest.sha256);

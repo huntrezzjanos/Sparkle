@@ -4,9 +4,14 @@ import {publicAsset} from './public-asset';
 import {installStudioMenus} from './studio-menus';
 import {StudioPersonMatte} from './studio-person-matte';
 import {renderBlockInputs} from './block-input-inspector';
+import {disconnectLegacyWire} from './legacy-patch-wire';
+import {renderLegacyPatchControls} from './legacy-patch-controls';
+import {renderSequenceInspector} from './sequence-inspector';
+import {placeStudioAsset} from './quick-animation';
+import {blockLocation,placeBlock,packBlock} from './block-authoring';
 import {installToolbarDisplay} from './toolbar-display';
-import {stickerPicker} from './sticker-picker';
-import {initialNativeUiState,mountNativeUi,nativeUiPreview} from './native-ui-preview';
+import {stickerPicker} from './script-bridge-picker';
+import {compiledNativeUiPreview,initialNativeUiState,mountNativeUi,nativeUiPreview} from './native-ui-preview';
 import {installScenePicker} from './studio-object-picker';
 import type {SceneInsertion} from './spark-authoring';
 import {setStockTextFont} from './spark-authoring';
@@ -34,6 +39,7 @@ import {particleNumberControls,particleControlValue} from './particle-authoring'
 import {supportsAuthoredTinsel} from './authored-face';
 import {materialColorHex} from './editor-values';
 import {TransformInspector,inspectorTransform,gizmoTransformPatch} from './transform-inspector';
+import {editLocalTransform,editTransformPort,openTransformPatch,transformOptions} from './transform-patches';
 import {materialSlots,renderMaterialSlots,renderMaterialSettings} from './material-inspector';
 import {importMaterialImage} from './material-image-source';
 import './material-inspector.css';
@@ -42,8 +48,11 @@ import {initialRecordedSide,recordedPlane,sourceCameraRestrictions,type CameraSi
 import {renderSceneLight} from './light-inspector';
 import {renderSceneLayer,createAndAssignSceneLayer,editLayerProperties,layerNodes} from './scene-layer';
 import {isVariadicMathTemplate,modernPatchPorts,modernPatchValues,renderPatchGraph,setPatchScalarPreview} from './patch-graph-view';
-import {addVariadicMathInput,connectVariadicMathInput,setVariadicMathValue,insertPatch} from './variadic-patch-authoring';
-import {bodyReadouts} from './body-ports';
+import {addVariadicMathInput,connectVariadicMathInput,setVariadicMathValue,insertPatch,createProducerPatch,disconnectDynamicWire,setPatchGroupValue} from './variadic-patch-authoring';
+import {faceGraphs,faceReadouts} from './face-ports';
+import {currentPatchProgram} from './current-patch-program';
+import {includeLayoutNodes} from './native-layout-tree';
+import {bodyReadouts,cropBodyPoints,bodyFocalLength} from './body-ports';
 import {installPatchBrowser} from './patch-browser';
 import {installCapturedMenuActions} from './captured-menu-actions';
 import {installStudioPreferences,renderDeviceInspector,deviceSelector} from './studio-preferences';
@@ -73,6 +82,8 @@ import {mainSourceScene} from './source-scene';
 import {installSceneContextMenu} from './scene-context-menu';
 import {desktop,isLargeBrowserExport,openBrowserPlayer,readBrowserFile} from './platform';
 import {recoverProject} from './project-recovery';
+import {RecoveredEffects} from './recovered-effect';
+import {exportProblem} from './export-options';
 import {projectRoots,chooseProjectRoot,buildProjectFolder,attachProjectFiles} from './project-folder';
 import {rememberProject} from './welcome-recent';
 import {chooseSaveName,downloadCopy,filenameStem,sparkExportFile,suggestedStem,workspaceExtension} from './studio-save';
@@ -82,12 +93,17 @@ installStudioMenus(document.querySelector<HTMLElement>('.spark-menu')!);
 installToolbarDisplay(document.querySelector<HTMLElement>('.tool-rail')!);
 document.querySelector('.scene-stage')!.insertAdjacentHTML('afterbegin',transformToolbar);
 const element=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
+const exportOptions=document.createElement('div');
+exportOptions.id='export-options';
+element('status').after(exportOptions);
 const notify=(text:string,error=false)=>{
+  exportOptions.replaceChildren();
+  element('status').removeAttribute('title');
   studioConsoleMessage(error?'error':'info',text);
   element('status').textContent=text;element('status').classList.toggle('error',error);
   element('studio-status').dataset.idle=String(text==='Ready');
 };
-element('dismiss-studio-status').onclick=()=>{element('studio-status').dataset.idle='true';};
+element('dismiss-studio-status').onclick=()=>{exportOptions.replaceChildren();element('studio-status').dataset.idle='true';};
 const experienceTip=document.createElement('div');experienceTip.className='experience-notice';experienceTip.id='experience-notice';
 experienceTip.hidden=true;
 const experienceAction=document.createElement('button');experienceAction.type='button';
@@ -100,6 +116,7 @@ const scriptSourceDrafts=new Map<string,ScriptSourceDraft>();
 let blankSource = '';
 const history:Project[]=[];const future:Project[]=[];
 let documentNumber=0;
+const recoveredEffects=new RecoveredEffects();
 let workingStem='';
 let attachmentOrigin:Project|undefined;
 let saving=false;
@@ -131,14 +148,14 @@ let previewRevision=0;
 let studioSource:'recording'|'neutral'|'camera'|'clip'='recording';
 let previewInput:VideoPreview|ImagePreview|undefined;
 const selectedMedia:Record<CameraSide,string>={front:'recording',back:firstWorldImage??'recording'};
-const selectedMotion:Partial<Record<MotionKind,string>>={};
+const selectedMotion:Record<CameraSide,Partial<Record<MotionKind,string>>>={front:{},back:{}};
 let motionKind:MotionKind|undefined;
 function selectedSource(){
-  if(simulatedSide==='front'&&motionKind)return selectedMotion[motionKind]??motionMovie(motionKind)??'recording';
+  if(motionKind)return selectedMotion[simulatedSide][motionKind]??motionMovie(motionKind)??'recording';
   return selectedMedia[simulatedSide];
 }
 function rememberSource(value:string){
-  if(simulatedSide==='front'&&motionKind)selectedMotion[motionKind]=value;
+  if(motionKind)selectedMotion[simulatedSide][motionKind]=value;
   else selectedMedia[simulatedSide]=value;
 }
 let pendingMedia=false;
@@ -147,6 +164,7 @@ let frameTimes:readonly number[]=[];
 let presentedFrame=0;
 let pendingFrame:number|undefined;
 let recordedBodyPoints:readonly number[]|undefined;
+let currentFacePoints:ArrayLike<number>|null|undefined;
 let clipDuration=0;
 function frameAtTime(milliseconds:number){
   let lo=0,hi=frameTimes.length;
@@ -248,7 +266,9 @@ customInput.onchange=()=>{
     entry.remove();sourceChoices.delete(value);customClips.delete(value);
     if(selectedMedia.front===value)selectedMedia.front='recording';
     if(selectedMedia.back===value)selectedMedia.back=firstWorldImage??'recording';
-    for(const kind of ['body','hand'] as const)if(selectedMotion[kind]===value)delete selectedMotion[kind];
+    for(const choices of Object.values(selectedMotion)){
+      for(const kind of ['body','hand'] as const)if(choices[kind]===value)delete choices[kind];
+    }
     if(active)useMediaForSide();
   };
   entry.scrollIntoView({block:'nearest'});
@@ -272,6 +292,7 @@ function updatePersonMatte(image:HTMLCanvasElement,time:number){
   personMatte.frame(image,time,previewRevision);
 }
 const recording=new StudioRecording((pose,image,camera,_index,mediaTimeSeconds)=>{
+  currentFacePoints=pose?.positions??null;
   viewport?.applySimulatorFrame(pose,image,camera,false,mediaTimeSeconds);
   device?.applySimulatorFrame(pose,image,camera,true,mediaTimeSeconds);
   if(planePending)applyRecordedPlane();
@@ -303,6 +324,7 @@ export function startRecording(){
   if(studioSource==='recording'&&readyRevision===previewRevision&&readyRevision)void recording.attach().catch(error=>{notify(String(error),true);playback.textContent='Recording unavailable';});
 }
 function releaseInput(){
+  currentFacePoints=undefined;
   recordedBodyPoints=undefined;
   personMatte?.reset();delete element('device-view').dataset.personMatteTime;
   ++inputRevision;previewInput?.dispose();previewInput=undefined;pendingFrame=undefined;
@@ -414,17 +436,36 @@ async function selectSimulation(){
     setSimulationCamera(live?physicalSide:simulatedSide);
     if(live)void refreshCameras();
     const Preview=photo?ImagePreview:VideoPreview;
-    previewInput=new Preview(source,()=>({face:!!(viewport?.trackingAvailable||device?.trackingAvailable),eyes:true}),({mesh,image,seconds})=>{
+    previewInput=new Preview(source,()=>({
+      face:!!(viewport?.trackingAvailable||device?.trackingAvailable||project&&faceGraphs(project).size),eyes:true,
+      body:motionKind==='body'&&!bodies,
+      hands:!motion&&(motionKind==='hand'||!!device?.usesHandTracking),
+      mirror:live&&physicalSide==='front'&&!!motionKind
+    }),({mesh,image,seconds,body,hands,discontinuity})=>{
       if(inputRevision!==revision)return;
-      const focal=(image.width+image.height)/2,camera=mesh?.camera??{fx:focal,fy:focal,cx:image.width/2,cy:image.height/2};
+      currentFacePoints=mesh?.positions??null;
+      const profile=currentDevice(),landscape=simulator.classList.contains('landscape');
+      const w=landscape?profile.height:profile.width,h=landscape?profile.width:profile.height;
+      const focal=body?bodyFocalLength(image.width,image.height,w,h):(image.width+image.height)/2;
+      const camera=mesh?.camera??{fx:focal,fy:focal,cx:image.width/2,cy:image.height/2};
       viewport?.applySimulatorFrame(mesh,image,camera,false,seconds);
       device?.applySimulatorFrame(mesh,image,camera,true,seconds);
+      if(hands){
+        viewport?.placeRecordedHands(hands,0,image,camera);
+        device?.placeRecordedHands(hands,0,image,camera);
+      }
+      if(body){
+        const points=cropBodyPoints(body,image.width,image.height,w,h);
+        recordedBodyPoints=points;
+        viewport?.placeDetectedBody(points,seconds,!!discontinuity,w,h);
+        device?.placeDetectedBody(points,seconds,!!discontinuity,w,h);
+      }
       if(motion){
         const frame=frameAtTime(Math.round(seconds*1000)),offset=frame*4;
-        recordedBodyPoints=bodies?.frames[frame];
         if(bodies){
-          viewport?.placeRecordedBody(bodies,frame);
-          device?.placeRecordedBody(bodies,frame);
+          recordedBodyPoints=bodies.frames[frame];
+          viewport?.placeRecordedBody(bodies,frame,w,h);
+          device?.placeRecordedBody(bodies,frame,w,h);
         }
         viewport?.placeRecordedHands(motion.centers,offset,image,camera);
         device?.placeRecordedHands(motion.centers,offset,image,camera);
@@ -440,7 +481,7 @@ sourcePicker.onchange=event=>{
   if(event.target instanceof HTMLInputElement&&event.target.type==='radio'){
     const value=event.target.value;
     if(!isCamera(value)){
-      simulatedSide=simulationImages.get(value)?.side??(customClips.has(value)?simulatedSide:'front');
+      simulatedSide=simulationImages.get(value)?.side??(motionVideos.has(value)||customClips.has(value)?simulatedSide:'front');
       rememberSource(value);
     }
     void selectSimulation();
@@ -451,17 +492,26 @@ let pickerUrls:string[]=[];
 let nativeUiState:{document:number;signature:string;state:ReturnType<typeof initialNativeUiState>}|undefined;
 let disposeNativeUi:(()=>void)|undefined;
 function renderNativeUi(current:Project,host:HTMLElement){
-  const config=nativeUiPreview(current,core);
+  // A playback-only archive carries compiled scalar names but no editable
+  // patch ports. Use the same validated controls as the standalone Viewer.
+  const source=nativeUiPreview(current,core);
+  const config=source??compiledNativeUiPreview(current,core);
   if(!config){nativeUiState=undefined;return;}
   const signature=JSON.stringify([config.selected,config.slider,config.names,config.icons.map(icon=>icon.name)]);
   if(nativeUiState?.document!==documentNumber||nativeUiState.signature!==signature)
     nativeUiState={document:documentNumber,signature,state:initialNativeUiState(config)};
   disposeNativeUi=mountNativeUi(host,config,nativeUiState.state,values=>{
-    const ports=new Map([...config.ports].map(([id,name])=>[id,values.get(name)??0]));
-    setPatchScalarPreview(document.querySelector<SVGSVGElement>('#patch-canvas')!,ports);
+    if(source){
+      const ports=new Map([...source.ports].map(([id,name])=>[id,values.get(name)??0]));
+      setPatchScalarPreview(document.querySelector<SVGSVGElement>('#patch-canvas')!,ports);
+    }
     viewport?.setScriptScalars(values);device?.setScriptScalars(values);
   });
-}function reportFrameTracking(hasPose:boolean){
+  // Viewport status can arrive before controls are mounted. Re-evaluate the
+  // empty-state overlay only once the simulator has a working control rail.
+  if(lastPreviewStatus)showPreviewAvailability(lastPreviewStatus);
+}
+function reportFrameTracking(hasPose:boolean){
   const sceneTracks=hasPose&&!!viewport?.trackingAvailable;
   element('device-view').dataset.trackedFace=String(hasPose&&!!device?.trackingAvailable);
   if(recordedMotion!==sceneTracks){recordedMotion=sceneTracks;if(lastPreviewStatus)previewStatus(lastPreviewStatus);}
@@ -483,7 +533,7 @@ async function updateViews(current:Project){
   element('device-source').textContent='Loading preview…';
   const renderDevice=async()=>{
     if(!device)return false;
-    const scene=await exportSimulator.scene(core,current);
+    const scene=await exportSimulator.scene(core,current,recoveredEffects);
     if(revision!==previewRevision)return false;
     device.setExternalMeshes(scene.project,scene.externalMeshes);
     await device.update(scene.project,'');
@@ -510,7 +560,7 @@ async function updateViews(current:Project){
     if(plane)applyRecordedPlane();
     const choices=stickerPicker(current,core);
     if(choices){
-      if(pickerDocument!==documentNumber||pickerDefault!==choices.selectedIndex){
+      if(pickerDocument!==documentNumber||pickerDefault!==choices.selectedIndex||pickerIndex>=choices.icons.length){
         pickerDocument=documentNumber;pickerDefault=choices.selectedIndex;pickerIndex=choices.selectedIndex;
       }
       const selectSticker=(index:number)=>{
@@ -534,7 +584,7 @@ async function updateViews(current:Project){
     const available=!!lastPreviewStatus?.recoveredMaterials;
     const mode=lightingChoice==='recovered'&&!available?'source':lightingChoice??(available?'recovered':current.preview.nodes.length?'source':'studio');
     lighting.value=mode;viewport?.setLighting(mode);
-    if(hasDeviceScene||current.preview.nodes.length||current.preview.compiled_document)startRecording();
+    if(hasDeviceScene||current.preview.nodes.length||current.preview.compiled_document||disposeNativeUi)startRecording();
     else playback.textContent='Scene preview';
   } catch(error){
     if(revision===previewRevision){deviceView.dataset.loading='false';element('device-source').textContent='Preview unavailable';notify(String(error),true);}
@@ -606,13 +656,13 @@ element('scene-tab').onclick=()=>showLayers(false);
 element('layers-tab').onclick=()=>showLayers(true);
 const selectedNode=()=>project?.nodes.find(n=>n.id===selected);
 const transformInspector=new TransformInspector(element('scene-axis-fields'),(id,fields)=>{
-  if(id===selected)attempt(()=>commit(core.edit(project,id,JSON.stringify(fields))));
+  if(id===selected)attempt(()=>commit(editLocalTransform(core,project,id,fields)));
 });
 function applyManipulation(id:string,edit:LocalEdit){
   const node=project.nodes.find(n=>n.id===id);if(!node||selected!==id)return;
   const binding=inspectorTransform(project,node);
   const patch=binding&&gizmoTransformPatch(binding,edit);
-  if(patch)attempt(()=>commit(core.edit(project,id,JSON.stringify(patch))));
+  if(patch)attempt(()=>commit(editLocalTransform(core,project,id,patch)));
 }
 const gizmo=viewport?.installAuthoring((scene,camera,canvas,orbit)=>new StudioManipulator(scene,camera,canvas,orbit,applyManipulation,
   id=>!!project&&(project.nodes.some(n=>n.id===id&&n.model==='revival.cube')||project.preview.nodes.some(n=>n.id===id&&!['scene','camera','device','focalDistance','facetracker'].includes(n.model)))));
@@ -642,6 +692,12 @@ function previewStatus(status:RenderStatus){
   text.dataset.particleEmitters=String(status.particleEmitters);
   text.textContent=`${status.loading?'Loading · ':''}${status.meshes.toLocaleString()} meshes · ${status.triangles.toLocaleString()} triangles${status.particleEmitters?` · ${status.particleEmitters} particle emitters`:''}${status.neutralFaces?` · ${status.neutralFaces} ${recordedMotion?'tracked':'neutral'} faces`:''}${status.errors.length?` · ${status.errors.length} ${project.preview.compiled_document?'limitations':'asset errors'}`:''}`;
   text.title=[...(status.recoveredMaterials?[`Recovered lighting is available for ${status.recoveredMaterials} ${status.recoveredMaterials===1?'material':'materials'} in this scene.`]:status.environmentMaterials?[`${status.environmentMaterials} materials have preserved environment textures; choose Saved lighting to use them.`]:[]),...status.errors].join('\n');text.classList.toggle('error',status.errors.length>0);
+  showPreviewAvailability(status);
+}
+const nonDrawableModels=new Set(['scene','sceneObject','device','camera','focalDistance','microphone_model',
+  'ambient_light_source_model','directional_light_source_model','ambientLightSource','directionalLightSource']);
+function showPreviewAvailability(status:RenderStatus){
+  const text=element('render-status');
   const empty=element('preview-message'),missing=missingReferences(project)>0;
   element('attach-project-zip').hidden=!missing||!attachmentOrigin;
   element('attach-project-folder').hidden=!missing||!('webkitdirectory' in element<HTMLInputElement>('project-folder'));
@@ -652,7 +708,18 @@ function previewStatus(status:RenderStatus){
   const cameraOnly=!status.requested&&!missing&&!status.errors.length&&!project.preview.compiled_document&&
     !project.diagnostics.some(d=>d.code==='scene_translation_error')&&!!mainSourceScene(project)&&
     project.preview.nodes.some(n=>n.model==='camera');
-  empty.hidden=pristineBlank||status.loading||status.meshes>0||status.particleEmitters>0||cameraOnly;
+  const controlsOnly=!!disposeNativeUi&&nativeUiState?.document===documentNumber&&!status.requested&&
+    !missing&&!project.diagnostics.some(d=>d.code==='scene_translation_error')&&
+    project.preview.nodes.every(n=>nonDrawableModels.has(n.model));
+  empty.hidden=pristineBlank||status.loading||status.meshes>0||status.particleEmitters>0||cameraOnly||controlsOnly;
+  if(controlsOnly){
+    const slider=!!element('device-picker').querySelector('input[type="range"]');
+    element('viewport-badge').textContent='INTERACTIVE CONTROLS';
+    element('preview-mode').textContent=slider?'PICKER AND SLIDER':'PICKER';
+    const note=document.querySelector('.preview-note');
+    if(note)note.textContent=slider?'Select an item in the Simulator and adjust its slider.':'Select an item in the Simulator.';
+    return;
+  }
   if(!empty.hidden){
     const firstError=project.diagnostics.find(d=>d.code==='scene_translation_error')?.message;
     empty.querySelector('p')!.textContent=missing?'Choose the project folder to load its scene and assets.':firstError??
@@ -675,7 +742,12 @@ element('face-neutral').onclick=()=>{
   element('face-motion-status').textContent='Neutral pose';
 };
 element('face-camera').onclick=()=>viewport?.toggleCameraView();
-timeline.oninput=()=>{if(!previewInput)recording.seek(timeline.valueAsNumber);else if(frameTimes.length)seekClipFrame(timeline.valueAsNumber);else previewInput.seek(timeline.valueAsNumber/1000);};
+timeline.oninput=()=>{
+  viewport?.seekParticlesOnNextFrame();device?.seekParticlesOnNextFrame();
+  if(!previewInput)recording.seek(timeline.valueAsNumber);
+  else if(frameTimes.length)seekClipFrame(timeline.valueAsNumber);
+  else previewInput.seek(timeline.valueAsNumber/1000);
+};
 element('frame-all').onclick=()=>viewport?.frame();element('frame-selected').onclick=()=>viewport?.frame(true);
 element('frame-faces').onclick=()=>viewport?.frameFaces();
 const gizmoFilters=document.querySelectorAll<HTMLButtonElement>('[data-gizmo-filter]');
@@ -713,7 +785,7 @@ function markClean(snapshot=project){cleanProject=snapshot;updateDirty();}
 function beginDocument(next:Project,stem=next.name,blank=false){
   guide.clear();
   simulatedSide=initialRecordedSide(next);
-  motionKind=preferredMotion(next);
+  motionKind=preferredMotion(next,core);
   if(studioSource==='recording'||studioSource==='clip'){
     pendingMedia=sourcePicker.querySelector<HTMLInputElement>('input:checked')?.value!==selectedSource();
     if(pendingMedia)releaseInput();
@@ -726,6 +798,7 @@ function beginDocument(next:Project,stem=next.name,blank=false){
   experienceTip.hidden=!blank;
   document.dispatchEvent(new Event('sparkle-source-restarted'));
   documentNumber++;
+  exportOptions.replaceChildren();
   attachmentOrigin=missingReferences(next)&&['arproj','arprojpkg'].includes(next.source_extension??'')?next:undefined;
   history.length=0;
   future.length=0;
@@ -757,11 +830,11 @@ function commit(next:Project,record=true){
   if(record&&project){history.push(project);if(history.length>20)history.shift();future.length=0;}
   // A newly inserted tracker can change the appropriate default without
   // reopening the document. Leave live and custom camera selections alone.
-  const kind=preferredMotion(next);
+  const kind=preferredMotion(next,core);
   if(kind!==motionKind){
     const current=selectedSource();
     motionKind=kind;
-    if(simulatedSide==='front'&&!customClips.has(current)&&
+    if(!customClips.has(current)&&
       (studioSource==='recording'||studioSource==='clip')&&selectedSource()!==current){
       pendingMedia=true;releaseInput();
     }
@@ -817,6 +890,8 @@ function render(){
   element('export-native').hidden=!nativeExportable;
   element('export-effect').hidden=!['arproj','arprojpkg'].includes(project.source_extension||'');
   element('compile-effect').hidden=element('export-effect').hidden;
+  const linkedFile=recoveredEffects.original(project);
+  element('compile-effect').title=linkedFile?'Update supported edits using '+linkedFile.name:'Compile this project from source';
   document.querySelectorAll<HTMLButtonElement>('[data-command="export-native"]').forEach(button=>{button.hidden=!nativeExportable;button.textContent=exportLabel;});
   for(const button of document.querySelectorAll<HTMLButtonElement>('#undo, [data-command="undo"]'))button.disabled=!history.length;
   for(const button of document.querySelectorAll<HTMLButtonElement>('#redo, [data-command="redo"]'))button.disabled=!future.length;
@@ -841,7 +916,7 @@ function movePatchPosition(nodeId:string,position:[number,number],positionOwner?
 function renderTree(){
   const sourceNodes=new Map(project.nodes.map(n=>[n.id,n]));
   const previewNodes=new Map(project.preview.nodes.map(n=>[n.id,n]));
-  const sceneNodes=previewNodes.size?project.preview.nodes.map(n=>sourceNodes.get(n.id)!):project.nodes.filter(n=>n.category==='scene');
+  const sceneNodes=includeLayoutNodes(project,previewNodes.size?project.preview.nodes.map(n=>sourceNodes.get(n.id)!):project.nodes.filter(n=>n.category==='scene'));
   element('object-count').textContent=sceneNodes.length.toLocaleString();
   const sceneIds=new Set(sceneNodes.map(n=>n.id));
   const displayedNodes=sceneNodes.filter(n=>n.model!=='scene');
@@ -919,7 +994,7 @@ function renderTree(){
   element('asset-empty').hidden=!empty;
   const filteredIds=filter==='all'?undefined:new Set(groups.find(([group])=>group===(filter==='records'?'Source records':filter))?.[1].map(n=>n.id));
   const assetRows=assets.filter(n=>(!filteredIds||filteredIds.has(n.id))&&`${n.name} ${n.model} ${n.model==='shader_interface_model'?JSON.parse(n.properties_json).functionName:''}`.toLowerCase().includes(query));
-  element('asset-count').textContent=String(assets.length);
+  element('asset-count').textContent=String(authoredCount);
   const tree=element('asset-tree');
   const previous=tree.dataset.source===project.source_sha256?new Map(Array.from(tree.querySelectorAll<HTMLDetailsElement>('details'),d=>[d.dataset.group,d.open])):new Map();
   tree.dataset.source=project.source_sha256;tree.replaceChildren();
@@ -943,6 +1018,10 @@ function renderTree(){
           icon.style.color=materialColorHex(material);icon.classList.add('material-swatch');
           button.draggable=true;
           button.ondragstart=e=>{if(e.dataTransfer){e.dataTransfer.setData('application/x-spark-material',node.id);e.dataTransfer.effectAllowed='link';}};
+        }else if(blockLocation(node)){
+          button.draggable=true;button.title=node.name+' · Drag to Scene or double-click to add';
+          button.ondragstart=e=>{if(e.dataTransfer){e.dataTransfer.setData('application/x-spark-block',node.id);e.dataTransfer.effectAllowed='copy';}};
+          button.ondblclick=()=>attempt(()=>acceptAuthoring(placeBlock(core,project,node)));
         }else if(node.model==='master3_d_object_model'){
           button.draggable=true;button.ondragstart=e=>{if(e.dataTransfer){e.dataTransfer.setData('application/x-spark-model',node.id);e.dataTransfer.effectAllowed='copy';}};
         }else if(node.model==='patch_data_base_model'||node.model==='texture'){
@@ -980,18 +1059,32 @@ function renderTree(){
       }
       if(group.modernOwner)acceptAuthoring(core.authorAsset(project,{action:'connect_modern',document:group.document,graph:group.modernOwner,from_patch:wire.fromPatch,from_port:wire.fromPort,to_patch:wire.toPatch,to_port:wire.toPort}));
     }),(group,toPatch,toPort)=>attempt(()=>{
-      if(group.modernOwner)acceptAuthoring(core.authorAsset(project,{action:'disconnect_modern',document:group.document,graph:group.modernOwner,to_patch:toPatch,to_port:toPort}));
+      if(group.connections){commit(disconnectLegacyWire(core,project,group.connections,toPatch,toPort));return;}
+      if(group.modernOwner){
+        const next=disconnectDynamicWire(core,project,group.document,group.modernOwner,toPatch,toPort);
+        if(next){commit(next);return;}
+        acceptAuthoring(core.authorAsset(project,{action:'disconnect_modern',document:group.document,graph:group.modernOwner,to_patch:toPatch,to_port:toPort}));
+      }
     }),(group,patch)=>attempt(()=>{
       if(group.modernOwner){const target=project.nodes.find(node=>node.document===group.document&&node.identifier===patch);if(target)selected=target.id;
         commit(addVariadicMathInput(core,project,group.document,group.modernOwner,patch));}
-    }));
+    }),core);
 }
 function renderModernPatchValues(node:SceneNode){
   if(node.category!=='patch'||!node.identifier||(node.model!=='patch_group_model'&&!node.model.endsWith('_patch_model')))return;
   const prefix=node.document+'#/visual_programming@',key=element<HTMLSelectElement>('patch-graph-document').value;
   if(!key.startsWith(prefix))return;
-  const graph=key.slice(prefix.length),ports=modernPatchPorts(project,node),values=modernPatchValues(project,node),host=element('transform');
+  const graph=key.slice(prefix.length),ports=modernPatchPorts(project,node,core),values=modernPatchValues(project,node),host=element('transform');
+  const wires=currentPatchProgram(project,node.document)?.connections;
+  const driven=new Set((Array.isArray(wires)?wires:[]).filter(w=>w?.toPatch===node.identifier).map(w=>String(w.toPort)));
   const saveValue=(portId:string,type:string,next:unknown)=>attempt(()=>{
+    if(node.model==='patch_group_model'||node.model==='block_input_patch_model'){
+      commit(setPatchGroupValue(core,project,node.document,graph,node.identifier!,portId,{t:type,v:next}));return;
+    }
+    if(portId==='101'&&type==='vec3'){
+      const edited=editTransformPort(core,project,node,next);
+      if(edited){commit(edited);return;}
+    }
     const variadic=setVariadicMathValue(core,project,node.document,graph,node.identifier!,portId,{t:type,v:next});
     if(variadic){commit(variadic);return;}
     acceptAuthoring(core.authorAsset(project,{action:'set_modern_value',document:node.document,graph,patch:node.identifier!,port:portId,value:{t:type,v:next}}));
@@ -1011,6 +1104,13 @@ function renderModernPatchValues(node:SceneNode){
       const control=document.createElement('input');control.type='text';control.value=typeof payload==='string'?payload:'';
       control.setAttribute('aria-label',port.label);control.onchange=()=>saveValue(portId,type,control.value);section.append(control);
     }else if(/^vec[234]$/.test(type)&&Array.isArray(payload)&&payload.length===Number(type.slice(3))&&payload.every(v=>typeof v==='number')){
+      if(port.kind==='color'&&type==='vec4'&&payload.slice(0,3).every(v=>v>=0&&v<=1)){
+        const swatch=document.createElement('input');swatch.type='color';
+        swatch.setAttribute('aria-label',port.label+' color');
+        swatch.value='#'+payload.slice(0,3).map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join('');
+        swatch.onchange=()=>saveValue(portId,type,[1,3,5].map(i=>parseInt(swatch.value.slice(i,i+2),16)/255).concat(payload[3]));
+        section.append(swatch);
+      }
       const axes=['X','Y','Z','W'].slice(0,payload.length),row=document.createElement('div');row.className='vector';
       payload.forEach((component,index)=>{
         const label=document.createElement('label');label.textContent=axes[index];const control=document.createElement('input');
@@ -1020,6 +1120,11 @@ function renderModernPatchValues(node:SceneNode){
       });
       section.append(row);
     }else continue;
+    if(driven.has(portId)){
+      for(const input of section.querySelectorAll('input'))input.disabled=true;
+      title.textContent=port.label+' · Connected';
+      section.title='Disconnect this input to edit its saved default.';
+    }
     host.append(section);
   }
   let properties:Record<string,unknown>={};try{properties=JSON.parse(node.properties_json) as Record<string,unknown>;}catch{}
@@ -1051,7 +1156,22 @@ function renderInspector(){
   element('selected-inspector-heading').hidden=!node;
   element('category').textContent='';
   const binding=node&&inspectorTransform(project,node);
-  transformInspector.update(binding);
+  const options=node&&binding&&!binding.layoutObject?transformOptions(project,node):undefined;
+  transformInspector.update(binding,options,field=>attempt(()=>{
+    if(!node)return;
+    const opened=openTransformPatch(core,project,node,field);
+    setPanel('patch-editor',true);
+    if(opened.project!==project)acceptAuthoring(opened);
+    const selector=element<HTMLSelectElement>('patch-graph-document');
+    selector.value=opened.key;
+    selectNode(opened.select);
+    requestAnimationFrame(()=>{
+      const card=document.querySelector<SVGGElement>('#patch-canvas .patch-node.selected');
+      if(!card)return;
+      card.scrollIntoView({block:'nearest',inline:'center'});
+      card.focus({preventScroll:true});
+    });
+  }));
   if(!node)return;
   const visible=element<HTMLInputElement>('object-visible');
   const properties=JSON.parse(node.properties_json);
@@ -1094,6 +1214,7 @@ function renderInspector(){
     }
   }
   renderModernPatchValues(node);
+  renderLegacyPatchControls(transforms,core,project,node,commit,error=>notify(String(error),true));
   renderScriptSourceEditor(transforms,core,project,node,scriptSourceDrafts,
     source=>saveScriptSource(core,project,node,source),next=>{
       const updated=next.nodes.find(item=>item.model==='script'&&item.identifier===node.identifier);
@@ -1128,6 +1249,22 @@ function renderInspector(){
     segmentationPipeline:kind=>attempt(()=>acceptAuthoring(createSegmentationPipeline(core,project,node,kind)))
   });
   const source=mainSourceScene(project);
+  if(source?.owner.document===node.document&&blockLocation(node)){
+    const host=element('spark-inspector');
+    const add=(label:string,action:()=>void)=>{
+      const button=document.createElement('button');button.type='button';button.textContent=label;
+      button.onclick=()=>attempt(action);host.append(button);
+    };
+    add('Add to Scene',()=>acceptAuthoring(placeBlock(core,project,node)));
+    add('Export Block…',()=>{
+      const {name,bytes}=packBlock(core,project,node);
+      downloadCopy(new File([bytes as BlobPart],name,{type:'application/octet-stream'}));
+    });
+    const ids=JSON.parse(node.properties_json).instances;
+    if(Array.isArray(ids))for(const instance of project.nodes.filter(n=>n.document===source.scene.document&&ids.includes(n.identifier)))
+      add('Select '+instance.name,()=>selectNode(instance.id));
+  }
+  if(source?.owner.document===node.document)renderSequenceInspector(element('spark-inspector'),core,project,node,change=>attempt(()=>acceptAuthoring(change())));
   if(source?.scene.document===node.document){
     if(node.model==='device')renderDeviceInspector(element('spark-inspector'));
     renderBlockInputs(element('spark-inspector'),core,project,node,change=>attempt(()=>acceptAuthoring(change())));
@@ -1147,8 +1284,9 @@ function renderInspector(){
     create.onclick=()=>attempt(()=>{
       const key=graph.value,at=key.lastIndexOf(marker);if(at<0)throw Error('Select an editable patch graph.');
       setPanel('patch-editor',true);const surface=document.querySelector<SVGSVGElement>('#patch-canvas')!,box=surface.viewBox.baseVal;
-      const next=core.authorAsset(project,{action:'create_producer',object:node.id,document:key.slice(0,at),graph:key.slice(at+marker.length),position:[Math.round(box.x+64),Math.round(box.y+64)]});
-      acceptAuthoring(next);
+      const next=createProducerPatch(core,project,node,key.slice(0,at),key.slice(at+marker.length),[Math.round(box.x+64),Math.round(box.y+64)]);
+      if(next.project===project)selectNode(next.select);else acceptAuthoring(next);
+      if(node.model==='facetracker')requestAnimationFrame(()=>element('patch-zoom-fit').click());
     });
     row.append(label,create);group.append(title,row);host.hidden=false;host.append(group);
   }
@@ -1158,7 +1296,7 @@ function placeAsset(id:string,position?:[number,number]){
   const box=canvas.viewBox.baseVal;
   const fallback:[number,number]=[Math.round(box.x+48+element('patch-canvas-wrap').scrollLeft),Math.round(box.y+48+element('patch-canvas-wrap').scrollTop)];
   attempt(()=>{
-    const next=core.authorAsset(project,{action:'place',asset:id,graph:element<HTMLSelectElement>('patch-graph-document').value,position:position??fallback});
+    const next=placeStudioAsset(core,project,id,element<HTMLSelectElement>('patch-graph-document').value,position??fallback);
     setPanel('patch-editor',true);acceptAuthoring(next);
   });
 }
@@ -1188,6 +1326,18 @@ assetFile.onchange=async()=>{
   }catch(error){notify(error instanceof Error?error.message:String(error),true);}
 };
 const dropArea=element('patch-canvas-wrap');
+const blockDrop=element('tree');
+blockDrop.addEventListener('dragover',e=>{
+  if(e.dataTransfer?.types.includes('application/x-spark-block')){e.preventDefault();e.dataTransfer.dropEffect='copy';}
+});
+blockDrop.addEventListener('drop',e=>{
+  const id=e.dataTransfer?.getData('application/x-spark-block');
+  if(!id)return;
+  e.preventDefault();
+  const target=(e.target as Element).closest<HTMLElement>('[data-node-id]')?.dataset.nodeId;
+  const asset=project.nodes.find(n=>n.id===id);
+  if(asset)attempt(()=>acceptAuthoring(placeBlock(core,project,asset,target)));
+});
 dropArea.ondragover=e=>{if(e.dataTransfer?.types.includes('application/x-spark-asset')){e.preventDefault();e.dataTransfer.dropEffect='copy';}};
 dropArea.ondrop=e=>{
   const id=e.dataTransfer?.getData('application/x-spark-asset');if(!id)return;e.preventDefault();
@@ -1222,13 +1372,13 @@ function noteRecent(next:Project, file:File, parentPath?:string):void {
 
 function recoverExport(file?:File){
   const current=documentNumber;
-  recoverProject((source,parent)=>{
+  recoverProject(async(source,parent)=>{
     if(current!==documentNumber)throw Error('The open project changed. Choose Recover Project again.');
-    return openStudioFile(source,undefined,parent);
+    return openStudioFile(source,undefined,parent.name,parent);
   },message=>notify(message,true),file);
 }
 
-export async function openStudioFile(file:File, name?:string, parentPath?:string):Promise<boolean> {
+export async function openStudioFile(file:File, name?:string, parentPath?:string, original?:File):Promise<boolean> {
   if(isLargeBrowserExport(file)){
     recoverExport(file);return false;
   }
@@ -1236,7 +1386,7 @@ export async function openStudioFile(file:File, name?:string, parentPath?:string
   const initial=project;
   const bytes=await readBrowserFile(file);
   if(!/\.zip$/i.test(file.name)){
-    const opened=await openBytes(bytes,name,file.name,file,parentPath);
+    const opened=await openBytes(bytes,name,file.name,file,parentPath,original);
     const template=templateIdForFile(file);
     if(opened&&template)guide.start(template,project);
     return opened;
@@ -1249,7 +1399,7 @@ export async function openStudioFile(file:File, name?:string, parentPath?:string
   return openBytes(await readBrowserFile(packed),name,packed.name,packed,parentPath);
 }
 
-async function openBytes(bytes:Uint8Array,name?:string,sourceFilename?:string,sourceFile?:File,parentPath?:string){
+async function openBytes(bytes:Uint8Array,name?:string,sourceFilename?:string,sourceFile?:File,parentPath?:string,original?:File){
   notify('Importing with Rust…');await new Promise(requestAnimationFrame);
   try{
     const next=core.import(bytes,sourceFilename);
@@ -1265,6 +1415,7 @@ async function openBytes(bytes:Uint8Array,name?:string,sourceFilename?:string,so
     const exportFile=sourceFile??(sourceFilename&&/\.arexport$/i.test(sourceFilename)
       ?new File([bytes as BlobPart],sourceFilename):undefined);
     exportSimulator.setInput(next,exportFile);
+    if(original)recoveredEffects.recovered(next,original);
     const openStem=sourceFilename?.replace(/\.(?:arproj(?:pkg)?|arexport|arfx|sparkrevival\.json)$/i,'');
     activateImported(next,name||(openStem!==sourceFilename?openStem:undefined)||next.name);
     if(sourceFile)noteRecent(next,sourceFile,parentPath);
@@ -1273,6 +1424,10 @@ async function openBytes(bytes:Uint8Array,name?:string,sourceFilename?:string,so
       return true;
     }
     const unresolved=missingReferences(next);
+    if(!unresolved&&original&&recoveredEffects.original(next)){
+      notify('Recovered '+sourceFilename+'. Export Effect can reuse the original playback files for supported edits in this tab.');
+      return true;
+    }
     const isPackedExport=/\.arexport$/i.test(sourceFilename??'');
     notify(unresolved
       ?isPackedExport
@@ -1369,6 +1524,7 @@ async function save(mode:'save'|'save-as'|'workspace'='save'){
       outputName=file.name;
     }
     if(sourceNumber!==documentNumber){void desktop?.setDirty(dirty);return;}
+    if(native)recoveredEffects.saved(snapshot,native);
     if(mode!=='workspace'){
       workingStem=filenameStem(outputName,extension);
       element('title').textContent=workingStem;
@@ -1379,16 +1535,17 @@ async function save(mode:'save'|'save-as'|'workspace'='save'){
   }catch(error){notify(error instanceof Error?error.message:String(error),true);}
   finally{saving=false;}
 }
-element('view-current-export').onclick=async()=>{
+element('view-current-export').onclick=()=>void viewCurrentEffect();
+async function viewCurrentEffect(editableOnly=false){
   if(!project)return;
-  let sentEditable=false;
+  let sentEditable=editableOnly;
   try{
     flushScriptSourceDrafts();
     const snapshot=project;
     await openCurrentEffect(async()=>{
-      if(snapshot.source_extension==='arexport')return sparkExportFile(snapshot.name,core.exportNative(snapshot));
+      if(editableOnly||snapshot.source_extension==='arexport')return sparkExportFile(snapshot.name,core.exportNative(snapshot));
       try{
-        return sparkExportFile(snapshot.name,await core.compileEffect(snapshot));
+        return sparkExportFile(snapshot.name,(await recoveredEffects.build(core,snapshot)).output);
       }catch(compileError){
         // The Viewer also opens editable documents and their packaged assets.
         // Serialize this snapshot so unsaved edits and imports travel with it.
@@ -1404,17 +1561,44 @@ element('view-current-export').onclick=async()=>{
     });
     notify(sentEditable?'Sent the current editable project to the Viewer.':'Sent the current effect to the Viewer.');
   }catch(error){notify(error instanceof Error?error.message:String(error),true);}
-};
-async function exportNative(reference?:Uint8Array,compile=false){
+}
+function offerExportOptions(snapshot:Project,error:unknown){
+  const problem=exportProblem(error,snapshot.versions);
+  if(!problem||recoveredEffects.original(snapshot))return false;
+  notify(problem.message,true);
+  element('status').title=problem.detail;
+  studioConsoleMessage('error',problem.detail);
+  const offer=(label:string,title:string,run:()=>void)=>{
+    const button=document.createElement('button');
+    button.type='button';button.textContent=label;button.title=title;
+    button.onclick=run;exportOptions.append(button);
+  };
+  offer('Use original…','Choose the matching .arexport to apply supported edits',()=>element('export-effect').click());
+  if(!element('view-current-export').hidden)
+    offer('Preview project','Open the editable project directly in Viewer',()=>void viewCurrentEffect(true));
+  offer('Save project','Keep the editable file and assets',()=>void save());
+  return true;
+}
+async function exportNative(reference?:File,compile=false){
   if(!project)return;
+  let compiling:Project|undefined;
   try{
     flushScriptSourceDrafts();
     const snapshot=project;
     if(compile){document.dispatchEvent(new Event('sparkle-source-restarted'));notify('Compiling effect from the editable project…');await new Promise(resolve=>setTimeout(resolve,0));}
-    const exported=compile?await core.compileEffect(snapshot):core.exportNative(snapshot,reference);
+    if(compile)compiling=snapshot;
+    const effect=compile||reference?await recoveredEffects.build(core,snapshot,reference):undefined;
+    compiling=undefined;
+    if(project!==snapshot)throw Error('The project changed during export. Try again.');
+    const exported=effect?.output??core.exportNative(snapshot);
+    const detail=effect?.route==='updated'?' Updated the original playback files.':effect?.route==='original'?' Preserved the original effect.':'';
     if(desktop){const result=await desktop.exportNative(workingStem||snapshot.name,exported.extension,exported.bytes,exported.sha256);if(!result){notify('Export canceled.');return;}void desktop.setDirty(dirty);notify(`Exported ${result.name}`);}
-    else {const file=sparkExportFile(workingStem||snapshot.name,exported);downloadCopy(file);notify(`Download started for ${file.name}`);}
-  }catch(error){notify(error instanceof Error?error.message:String(error),true);}
+    else {const file=sparkExportFile(workingStem||snapshot.name,exported);downloadCopy(file);notify(`Download started for ${file.name}.${detail}`);}
+  }catch(error){
+    if(compiling&&compiling!==project)return;
+    if(compiling&&offerExportOptions(compiling,error))return;
+    notify(error instanceof Error?error.message:String(error),true);
+  }
 }
 async function openProject(){
   try{if(desktop){const result=await desktop.openProject();if(result){await openBytes(result.bytes,undefined,result.name);}}else element<HTMLInputElement>('file').click();}
@@ -1443,9 +1627,8 @@ originalExportInput.onchange=async()=>{
   if(!file)return;
   const snapshot=referenceProject;referenceProject=undefined;
   try{
-    const bytes=await readBrowserFile(file);
     if(!snapshot||project!==snapshot)throw Error('The open project changed. Choose the original export again.');
-    await exportNative(bytes);
+    await exportNative(file);
   }catch(error){notify(error instanceof Error?error.message:String(error),true);}
 };
 element('open').onclick=()=>void openProject();
@@ -1549,8 +1732,16 @@ installStudioPreferences(()=>{
 });
 function refreshPatchClock(){
   if(document.hidden||!editorPreferences.realTimeValues||element('patch-editor').hidden)return;
-  const time=(device??viewport)?.patchClockSeconds;if(time===undefined)return;
-  for(const output of document.querySelectorAll('#patch-canvas .patch-runtime-value:not(.body-readout)'))output.textContent=time.toFixed(2);
+  const time=(device??viewport)?.patchClockSeconds;
+  if(time!==undefined)for(const output of document.querySelectorAll('#patch-canvas .patch-runtime-value:not([data-motion-port])'))output.textContent=time.toFixed(2);
+  const faces=document.querySelectorAll<SVGTextElement>('#patch-canvas .face-readout');
+  if(faces.length&&project){
+    const values=faceReadouts(project,element<HTMLSelectElement>('patch-graph-document').value,currentFacePoints);
+    for(const output of faces){
+      const value=values.get(output.dataset.motionPort!)??'';
+      if(output.textContent!==value)output.textContent=value;
+    }
+  }
   const outputs=document.querySelectorAll<SVGTextElement>('#patch-canvas .body-readout');
   if(outputs.length&&project){
     const profile=currentDevice(),landscape=simulator.classList.contains('landscape');

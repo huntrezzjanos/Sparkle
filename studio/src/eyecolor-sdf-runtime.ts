@@ -35,32 +35,20 @@ export function getEyeColorSdfTexture(key: string): EyeColorSdfTexture | undefin
 }
 
 export function admitEyeColorSdfDiffuse(
-  core: CompatibilityCore,
   project: Project,
   fileName: string,
+  compiled: Json,
+  materialId: string,
 ): EyeColorSdfTexture | undefined {
-  if (!project.package) return undefined;
-  const key = eyeColorSdfTextureKey(project, fileName);
+  if (!project.package) return;
+  const key = eyeColorSdfTextureKey(project, JSON.stringify([fileName, materialId]));
   const hit = cache.get(key);
   if (hit) return hit;
-  try {
-    const assets = core.packageAssets(project.package, [fileName]);
-    const asset = assets[fileName];
-    if (!asset) return undefined;
-    const compiled = JSON.parse(new TextDecoder().decode(hexBytes(asset.data_hex, asset.bytes)));
-    let hasSlot = false;
-    walk(compiled, (o) => {
-      if (o.modelName === 'component' && o.type === 'builtin.shaders.diffuseTextureSlot') hasSlot = true;
-    });
-    if (!hasSlot) return undefined;
-    const bake = bakeEyeColorSdfDiffuse(compiled, 128);
-    if (!bake) return undefined;
-    const tex: EyeColorSdfTexture = {...bake, key};
-    cache.set(key, tex);
-    return tex;
-  } catch {
-    return undefined;
-  }
+  const bake = bakeEyeColorSdfDiffuse(compiled, 128, {materialId});
+  if (!bake || bake.unsupported.length) return;
+  const texture = {...bake, key};
+  cache.set(key, texture);
+  return texture;
 }
 
 export const EYECOLOR_SDF_RUNTIME_NOTE =
@@ -74,13 +62,28 @@ export function admitInlineEyeColorSdfDiffuse(core:CompatibilityCore,project:Pro
   if(hit)return hit;
   try{
     const main=JSON.parse(project.source_documents['main.json'].original_json) as Json;
-    const prototypes=new Map<string,Json>();
-    walk(main,obj=>{
-      if(obj.modelName!=='blockPrototype'||obj.name!=='eyeColor'||typeof obj.fileName!=='string'||typeof obj.identifier!=='string')return;
-      const asset=core.packageAssets(project.package!,[obj.fileName])[obj.fileName];
-      if(asset)prototypes.set(obj.identifier,JSON.parse(new TextDecoder().decode(hexBytes(asset.data_hex,asset.bytes))));
+    const files = new Map<string, string | undefined>();
+    walk(main, obj => {
+      if (obj.modelName !== 'blockPrototype' || typeof obj.identifier !== 'string') return;
+      const file = typeof obj.fileName === 'string' ? obj.fileName : undefined;
+      files.set(obj.identifier, files.has(obj.identifier) ? undefined : file);
     });
-    const blockOutputs=eyeColorPassThroughBindings(main,prototypes);
+    const decoded = new Map<string, Json | undefined>();
+    const blockOutputs = eyeColorPassThroughBindings(main, {
+      get(id) {
+        const file = files.get(id);
+        if (!file) return;
+        if (!decoded.has(file)) {
+          let document: Json | undefined;
+          try {
+            const asset = core.packageAssets(project.package!, [file])[file];
+            if (asset) document = JSON.parse(new TextDecoder().decode(hexBytes(asset.data_hex, asset.bytes)));
+          } catch { /* Other blocks may still have valid, independent ports. */ }
+          decoded.set(file, document);
+        }
+        return decoded.get(file);
+      },
+    });
     const bake=bakeEyeColorSdfDiffuse(main,128,{materialId,blockOutputs});
     if(!bake||bake.unsupported.length)return;
     const texture={...bake,key};cache.set(key,texture);return texture;

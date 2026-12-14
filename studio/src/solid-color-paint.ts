@@ -59,7 +59,8 @@ void main(){
  * background influence; they are not a light. Without a camera frame the
  * shader uses luma 0.5, which is the recovered mix constant. */
 export function createCompiledColorPaintMaterial(core:CompatibilityCore,value:PreviewMaterial,image?:{texture:THREE.Texture;decodeMode:number},deformed=false):THREE.ShaderMaterial{
-  if(!image&&!value.omitted_features.includes('compiledColorPaintSolid'))throw new Error('Compiled paint image binding is missing.');
+  const empty=value.omitted_features.includes('compiledColorPaintMissingDiffuse');
+  if(!image&&!empty&&!value.omitted_features.includes('compiledColorPaintSolid'))throw new Error('Compiled paint image binding is missing.');
   const brightness=value.emissive[0],influence=value.emissive[1];
   const controls=core.facePaintUniforms({paint_brightness:brightness,background_influence:influence}).controls;
   if(controls.length<3||controls.some(item=>!Number.isFinite(item)))throw new Error('Solid color paint controls are incomplete.');
@@ -81,6 +82,6 @@ export function createCompiledColorPaintMaterial(core:CompatibilityCore,value:Pr
     side:value.double_sided||value.cull_mode==='none'?THREE.DoubleSide:value.cull_mode==='front'?THREE.BackSide:THREE.FrontSide,
     depthTest:value.depth_test,depthWrite:value.depth_write,
   });
-  material.userData.sparkMaterialFamily=image?'colorPaintFile':'colorPaintSolid';
+  material.userData.sparkMaterialFamily=image?'colorPaintFile':empty?'colorPaintMissingDiffuse':'colorPaintSolid';
   return material;
 }
