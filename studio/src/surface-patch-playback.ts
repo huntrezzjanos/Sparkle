@@ -1,4 +1,4 @@
-import type {Material,Mesh,Object3D} from 'three';
+import type {Material,Mesh,Object3D,Texture} from 'three';
 import type {CompatibilityCore,Project} from './core';
 import {CompiledScreenGraph} from './compiled-screen-program';
 import {legacyScreenProgram} from './legacy-screen-program';
@@ -8,8 +8,9 @@ import {compiledNativeUiPreview} from './native-ui-preview';
 /** Run supported time-driven diffuse graphs on geometry while the host material
  * continues to own lighting, blend, depth, and independent alpha inputs. */
 export function surfacePatchPlayback(project:Project,core:CompatibilityCore,groups:Map<string,Object3D>,issues:string[],
-  materialBases?:ReadonlyMap<Material,Material>, materialPairs?:Map<Material,Material>){
-  if(!project.package)return;
+  materialBases?:ReadonlyMap<Material,Material>, materialPairs?:Map<Material,Material>,
+  sourcePrograms:ReadonlyMap<Material,PatchProgram>=new Map()){
+  if(!project.package&&!sourcePrograms.size)return;
   const document=project.preview.compiled_document;
   const owners=new Map(project.nodes.map(node=>[node.id,node]));
   const targets=new Map<Material,{id:string;name:string;baseColor:boolean;mesh:Mesh}>();
@@ -31,13 +32,29 @@ export function surfacePatchPlayback(project:Project,core:CompatibilityCore,grou
         targets.set(host,{id:material.source_node_id,name:node.name,baseColor,mesh});
     }
   }
-  if(!targets.size)return;
+  if(!targets.size&&!sourcePrograms.size)return;
   const compiled=document?new CompiledScreenGraph(JSON.parse(project.source_documents[document].original_json),
     new Set(compiledNativeUiPreview(project,core)?.names)):undefined;
   const programs=new Map<string,PatchProgram|undefined>();
   const patches:PatchMaterial[]=[];
   const loads:Promise<void>[]=[];
   let disposed=false;
+  // A modern graph can drive several surfaces with the same material.
+  // Keep its event history and uniforms shared across all such draws.
+  const active=new Map<PatchProgram,PatchMaterial>();
+  for(const [material,program] of sourcePrograms){
+    targets.delete(material);
+    try{
+      let patch=active.get(program);
+      if(!patch){
+        patch=new PatchMaterial(core,project,program,1);
+        active.set(program,patch);patches.push(patch);
+      }
+      const source=patch;
+      loads.push(source.ready.then(()=>{if(!disposed)source.bindAnimatedDiffuse(material);})
+        .catch(error=>{if(!disposed)issues.push('Source surface patch: '+String(error));}));
+    }catch(error){issues.push('Source surface patch: '+String(error));}
+  }
   for(const [material,{id,name,baseColor,mesh}] of targets){
     const owner=owners.get(id)!;
     try{
@@ -74,6 +91,9 @@ export function surfacePatchPlayback(project:Project,core:CompatibilityCore,grou
     ready:Promise.all(loads),
     get count(){return patches.filter(patch=>patch.loaded).length;},
     get handlesTap(){return patches.some(patch=>patch.loaded&&patch.handlesTap);},
+    get handlesGestures(){return patches.some(patch=>patch.loaded&&patch.signals.handlesGestures);},
+    event(name:string,on:boolean){for(const patch of active.values())patch.signals.event(name,on);},
+    cameraImage(texture:Texture|null){for(const patch of active.values())if(patch.needsCamera)patch.setCamera(texture);},
     get usesBlink(){return patches.some(patch=>patch.loaded&&patch.usesBlink);},
     step(seconds:number,blinkCount=0){
       for(const patch of patches){patch.signals.trackedBlink(blinkCount);patch.signals.step(seconds);}

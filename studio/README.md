@@ -22,13 +22,15 @@ The editable simulator follows the Mouth Open signal through scalar math, Pack a
 
 ## Previewing back-camera effects
 
-Open a template with camera-specific objects, play a recording and choose **Simulator options → Back Camera**. The same video now shows the scene's back-camera layers. Switch back to check the front-camera layers. With a live camera, Studio follows the actual device facing when reported.
+Open **World Object**, **Object Reveal**, **2D Stickers**, **3D Stickers** or **3D Animated Poster** and play the recording. Studio selects the back camera for projects whose visual content is attached to a single supported rear tracker. Use **Simulator options → Back Camera** to switch sides on the same footage. With a live camera, Studio follows the actual device facing when reported.
 
-In World Object and Object Reveal, automatic drop places a simulated surface at the saved focal depth, initially three quarters down the frame. In 2D Stickers and 3D Stickers, tap the preview to place the object and choose a sticker from the picker. Turn on **Simulate Touch** to reposition it. Preview placement is temporary and leaves the saved project unchanged.
+World Object and Object Reveal place the simulated surface automatically. The simulator starts with the saved focal distance and moves the surface back if the artwork would be cropped. In 2D Stickers and 3D Stickers, tap to place, then choose a sticker. Turn on **Simulate Touch** to drag, tap again to reposition, or use two fingers to scale and rotate on supported touch displays. In Object Reveal, press and hold while the recording plays to reverse the reveal. Preview placement leaves the saved project unchanged.
 
-The 3D Animated Poster rotation follows the recording clock. Studio reads the numeric transform ports even when the project also has nested material groups. When a rotation transition omits its start and the receiving rotation explicitly stores zero, Studio uses that neutral pose.
+The 3D Animated Poster begins with a dotted highlight. After its two-second delay the model fades in and rotates. Toggle **Simulate Target** in simulator options to test losing and finding the target. Seeking the recording also moves the saved animation, including the vertical motion of 2D stickers and the rotation of the world models.
 
-These previews do not perform physical surface or image-target detection. Some shader graphs, gestures, block animations and compiled exports remain unsupported. In particular a highlight, manipulation ring or cover can appear as a solid plane. Run `node --test tests/simulator-animation.test.mjs` for the template and graph checks.
+The preview simulates placement and target detection on a recording. It cannot detect physical surfaces or images in a live feed. The template picker has a dedicated implementation. A script using unsupported modules can still show a warning. Other shader graphs, gesture combinations, block animations and compiled exports remain incomplete.
+
+The editable renderer reads connected material and transform graphs, including procedural shapes, camera projection, delayed animation and the 31 saved transition curves. It uses the v181 lighting equation for supported solid default materials and respects manual alpha order under plane trackers. Run `node --test --test-concurrency=1 tests/simulator-animation.test.mjs tests/surface-signals.test.mjs` for the template and graph checks.
 
 ## Start locally
 

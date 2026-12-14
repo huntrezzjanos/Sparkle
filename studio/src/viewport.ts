@@ -54,7 +54,7 @@ import {authoredTrackerSlots} from './authored-tracker-slots';
 import {admitPackagedBlockSceneMeshes,isBlockAdmitEyeMesh} from './block-scene-admit';
 import {getEyeColorSdfTexture} from './eyecolor-sdf-runtime';
 import {modernDiffuseProgram} from './modern-diffuse-program';
-import {PatchMaterial,isStaticSurfaceProgram,bindSurfaceDiffuse} from './patch-material';
+import {PatchMaterial,isStaticSurfaceProgram,bindSurfaceDiffuse,type PatchProgram} from './patch-material';
 import {admitCompiledTexturePaint,admitCompiledSolidColorPaint} from './compiled-color-paint';
 import {createCompiledColorPaintMaterial} from './solid-color-paint';
 import {loadMissingCompiledSourceTextures,loadSourceFileNormalMaps,loadSourceFileTextures,loadSourceTextureSequences,nativeMaterialTextureBindings,nativeSpecularColorTexture,sourceAlphaSlot,sourceEmissiveSlot,sourceMultiplyAlphaSlot} from './source-file-textures';
@@ -75,7 +75,8 @@ import {bindSparkPointAttenuation} from './spark-point-attenuation';
 import {renderCadence} from './render-cadence';
 import {sourceBlendOptions} from './material-blend';
 import {earlierLayerFaces,leadsImportedModels} from './face-depth-order';
-import {SourceCameraVisibility,sourceCameraRestrictions,pointAtDepth,type CameraSide} from './source-camera-visibility';
+import {SourceCameraVisibility,sourceCameraRestrictions,manualWorldOrder,fitRecordedDepth,pointAtDepth,type CameraSide} from './source-camera-visibility';
+import {sourceDefaultMaterials,bindDefaultLighting} from './source-default-lighting';
 import type {CompatibilityCore,PreviewMaterial,Project} from './core';
 
 export interface RenderStatus {loading:boolean;meshes:number;triangles:number;requested:number;errors:string[];consoleLevels?:Map<string,'info'|'warning'>;dynamicFaces:number;neutralFaces:number;extractionFaces:number;environmentMaterials:number;recoveredMaterials:number;sourceLights:number;particleEmitters:number}
@@ -86,9 +87,8 @@ function renderNotices(status:RenderStatus,level:'info'|'warning',...messages:st
 }
 const rgb=(v:number[],encoding='linear')=>new THREE.Color().setRGB(v[0],v[1],v[2],encoding==='srgb'?THREE.SRGBColorSpace:THREE.LinearSRGBColorSpace);
 const SPARK_DRAW_ORDER_STRIDE=128;
-/** Map saved Spark layer order to Three's group order and the object's own
- * renderingOrder to its child meshes. Do not invent a unique order from scene
- * traversal: that suppresses camera-depth sorting for same-layer transparency. */
+/** Map saved layer order to Three's group order. Preserve depth ordering
+ * except for world nodes with an explicit manual alpha-sort manifest. */
 function sparkDrawOrders(project:Project){
   const integer=(value:unknown)=>{
     const parsed=typeof value==='number'?value:typeof value==='string'&&/^-?\d+$/.test(value)?Number(value):0;
@@ -113,7 +113,7 @@ function sparkDrawOrders(project:Project){
     objectOrders.set(node.id,order);
     if(node.asset_locator||node.face||node.model==='emitter')maxObjectOrder=Math.max(maxObjectOrder,order);
   }
-  return {layerByNode,objectOrders,hiddenNodes,lateRenderOrder:(maxObjectOrder+1)*SPARK_DRAW_ORDER_STRIDE};
+  return {layerByNode,objectOrders,hiddenNodes,manual:manualWorldOrder(project),lateRenderOrder:(maxObjectOrder+1)*SPARK_DRAW_ORDER_STRIDE};
 }
 // Only these recovered saved controls may change without rebuilding the scene.
 // Preserve all other project/source/preview data in this comparison.
@@ -152,7 +152,25 @@ export class Viewport {
   private framedDocument='';
   private nodeGroups=new Map<string,THREE.Object3D>();
   private sourceCamera=new SourceCameraVisibility();
-  setCameraSide(side:CameraSide){this.sourceCamera.setSide(side);this.motionLoadDrawRequested=true;}
+  private startingPose=new Map<THREE.Object3D,THREE.Matrix4>();
+  private simulatedTarget?:string;
+  setCameraSide(side:CameraSide){
+    this.sourceCamera.setSide(side);
+    this.surfacePatches?.event('back',side==='back');
+    this.surfacePatches?.event('front',side==='front');
+    this.motionLoadDrawRequested=true;
+  }
+  setSimulatedTarget(id?:string){
+    if(this.simulatedTarget&&this.simulatedTarget!==id)this.surfacePatches?.event('target:'+this.simulatedTarget,false);
+    this.simulatedTarget=id;
+    if(id)this.surfacePatches?.event('target:'+id,true);
+    this.motionLoadDrawRequested=true;
+  }
+  recordedDepth(id:string,depth:number){
+    const tracker=this.nodeGroups.get(id);
+    if(this.cameraView&&this.simulatorBackdrop&&this.cameraClipping&&tracker)
+      return fitRecordedDepth(this.camera,tracker,depth,this.startingPose);
+  }
   recordedPoint(x:number,y:number,depth:number){
     if(this.cameraView&&this.simulatorBackdrop&&this.cameraClipping)return pointAtDepth(this.camera,x,y,depth);
   }
@@ -185,9 +203,11 @@ export class Viewport {
   private compiledImages?:CompiledImageTextures;
   private retouch?:FaceRetouch;
   private sourceFileTextures=new Map<string,THREE.Texture>();
-  private surfaceExpression?:(id:string,material:THREE.Material)=>string|undefined;
+  private surfaceExpression?:(id:string,material:THREE.Material)=>string|null|undefined;
   private sourceNativeTextureBindings=new Map<string,Record<string,string>>();
   private sourceNativeSpecularColors=new Map<string,number[]>();
+  private solidDefaults=new Set<string>();
+  private nativeLighting={value:false};
   private textureSequences?:Awaited<ReturnType<typeof loadSourceTextureSequences>>;
   private sourceFileNormalMaps=new Map<string,{texture:THREE.Texture;scale:number}>();
   private transformAnimation?:NativeTransformAnimation;
@@ -268,6 +288,17 @@ export class Viewport {
   private gestureTransforms?:ModernGestureTransforms;
   private gestureClockStart=0;
   onScreenTap:()=>void=()=>{};
+  onSurfaceGesture:(name:string,on:boolean)=>void=()=>{};
+  onScenePan:(dx:number,dy:number)=>void=()=>{};
+  panScene(dx:number,dy:number){this.gestureTransforms?.pan(dx,dy);this.motionLoadDrawRequested=true;}
+  surfaceGesture(name:string,on:boolean){
+    if(!this.surfacePatches?.handlesGestures&&!this.gestureTransforms?.handlesPress)return;
+    const seconds=this.patchClockSeconds;
+    this.gestureTransforms?.event(name,on,seconds);
+    this.surfacePatches?.event(name,on);
+    this.surfacePatches?.step(seconds,this.eyelidTransforms?.blinkCount);
+    this.motionLoadDrawRequested=true;
+  }
   onPlaneTap?:(x:number,y:number)=>boolean;
   onScreenPinch:(ratio:number,angle:number)=>void=()=>{};
   onScreenPan:(x:number,y:number)=>void=()=>{};
@@ -281,7 +312,8 @@ export class Viewport {
   toggleCanvasTap(){
     const canvasHandled=this.screenCanvas?.toggleTap(this.eyelidTransforms?.blinkCount)??false;
     const surfaceHandled=this.surfacePatches?.tap(this.eyelidTransforms?.blinkCount)??false;
-    return this.instructions.tap()||canvasHandled||surfaceHandled;
+    const resetPan=this.gestureTransforms?.tap()??false;
+    return this.instructions.tap()||canvasHandled||surfaceHandled||resetPan;
   }
   restartPatches(){this.screenCanvas?.restart();this.surfacePatches?.restart();this.gestureClockStart=performance.now();this.gestureTransforms?.restart();this.instructions.reset();}
   constructor(container:HTMLElement,options:{pixelRatioCap?:number;maxRenderFps?:number;clearColor?:string}={}){
@@ -332,6 +364,10 @@ export class Viewport {
     let pointerStart:{id:number;x:number;y:number}|undefined;
     const contacts=new Map<number,{x:number;y:number}>();
     let previousPair:[number,number]|undefined,contactGeneration=-1;
+    let hold:number|undefined,longPress=false,panning=false;
+    let panFrom:{x:number;y:number}|undefined;
+    const gesture=(name:string,on:boolean)=>{this.surfaceGesture(name,on);this.onSurfaceGesture(name,on);};
+    const releaseHold=()=>{if(hold!==undefined)window.clearTimeout(hold);hold=undefined;};
     const contactLine=():[number,number]|undefined=>{
       if(contacts.size!==2)return;
       const [a,b]=contacts.values();return [b.x-a.x,b.y-a.y];
@@ -339,27 +375,69 @@ export class Viewport {
     canvas.addEventListener('pointerdown',e=>{
       if(contactGeneration!==this.generation){contacts.clear();contactGeneration=this.generation;}
       pointerStart=e.isPrimary&&e.button===0?{id:e.pointerId,x:e.clientX,y:e.clientY}:undefined;
+      longPress=false;panning=false;
+      panFrom=pointerStart;
+      if(this.presentation&&this.cameraView&&this.simulateTouch&&(this.surfacePatches?.handlesGestures||this.gestureTransforms?.handlesPress||this.gestureTransforms?.handlesPan)){
+        releaseHold();
+        if(pointerStart){
+          canvas.setPointerCapture(e.pointerId);
+          if(this.surfacePatches?.handlesGestures||this.gestureTransforms?.handlesPress)hold=window.setTimeout(()=>{
+            if(contactGeneration!==this.generation||!this.simulateTouch||pointerStart?.id!==e.pointerId)return;
+            longPress=true;gesture('longPress',true);
+          },500);
+        }
+      }
       if(e.pointerType!=='touch'||!this.presentation||!this.cameraView||!this.simulateTouch||!this.screenHandlesPinch)return;
       contacts.set(e.pointerId,{x:e.clientX,y:e.clientY});previousPair=contactLine();
       if(contacts.size>1)pointerStart=undefined;
       canvas.setPointerCapture(e.pointerId);
     });
     canvas.addEventListener('pointermove',e=>{
+      if(pointerStart?.id===e.pointerId&&contactGeneration===this.generation&&this.presentation&&this.simulateTouch&&
+        (this.surfacePatches?.handlesGestures||this.gestureTransforms?.handlesPress||this.gestureTransforms?.handlesPan)&&
+        (panning||Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y)>4)){
+        panning=true;
+        releaseHold();
+        gesture('pan',true);
+        if(this.gestureTransforms?.handlesPan&&panFrom){
+          const dx=e.clientX-panFrom.x,dy=e.clientY-panFrom.y;
+          this.panScene(dx,dy);
+          this.onScenePan(dx,dy);
+          panFrom={x:e.clientX,y:e.clientY};
+        }
+      }
       if(!contacts.has(e.pointerId)||contactGeneration!==this.generation)return;
       contacts.set(e.pointerId,{x:e.clientX,y:e.clientY});
       const next=contactLine(),delta=previousPair&&next?contactDelta(previousPair,next):undefined;
-      if(delta){this.pinchCanvas(delta.ratio,delta.angle);this.onScreenPinch(delta.ratio,delta.angle);}
+      if(delta){
+        if(this.surfacePatches?.handlesGestures){
+          if(delta.ratio!==1)gesture('pinch',true);
+          if(delta.angle!==0)gesture('rotate',true);
+        }
+        this.pinchCanvas(delta.ratio,delta.angle);this.onScreenPinch(delta.ratio,delta.angle);
+      }
       previousPair=next;
     });
-    const releaseContact=(e:PointerEvent)=>{contacts.delete(e.pointerId);previousPair=contactLine();};
+    const releaseContact=(e:PointerEvent)=>{
+      contacts.delete(e.pointerId);previousPair=contactLine();
+      if(e.isPrimary)releaseHold();
+      if(this.presentation&&(this.surfacePatches?.handlesGestures||this.gestureTransforms?.handlesPress)&&contactGeneration===this.generation){
+        releaseHold();
+        if(!previousPair){gesture('pinch',false);gesture('rotate',false);}
+        if(e.isPrimary){gesture('longPress',false);gesture('pan',false);}
+      }
+    };
     canvas.addEventListener('pointercancel',e=>{releaseContact(e);pointerStart=undefined;});
-    canvas.addEventListener('lostpointercapture',releaseContact);
+    canvas.addEventListener('lostpointercapture',e=>{releaseContact(e);if(pointerStart?.id===e.pointerId)pointerStart=undefined;});
     this.renderer.domElement.addEventListener('pointerup',e=>{
       releaseContact(e);
       const start=pointerStart;pointerStart=undefined;
-      if(!start||start.id!==e.pointerId||this.authoring?.busy||Math.hypot(e.clientX-start.x,e.clientY-start.y)>4)return;
+      if(!start||start.id!==e.pointerId||longPress||panning||this.authoring?.busy||Math.hypot(e.clientX-start.x,e.clientY-start.y)>4)return;
       const rect=this.renderer.domElement.getBoundingClientRect();const pointer=new THREE.Vector2((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);
-      if(this.presentation&&this.cameraView&&this.onPlaneTap?.(pointer.x,pointer.y))return;
+      if(this.presentation&&this.cameraView&&this.onPlaneTap?.(pointer.x,pointer.y)){
+        if(this.toggleCanvasTap())this.onScreenTap();
+        return;
+      }
       if(this.presentation&&this.cameraView&&this.simulateTouch&&this.toggleCanvasTap()){this.onScreenTap();return;}
       const ray=new THREE.Raycaster();ray.setFromCamera(pointer,this.editorCamera());
       const hit=ray.intersectObject(this.objects,true).find(h=>h.object instanceof THREE.Mesh && this.visible(h.object));
@@ -371,8 +449,8 @@ export class Viewport {
   get screenLayerCount(){return this.screenCanvas?.count??0;}
   get needsPersonMatte(){return !!this.screenCanvas?.needsPersonMatte;}
   setPersonMatte(mask:Float32Array){this.screenCanvas?.setPersonMatte(mask,this.renderer);}
-  get screenHandlesTap(){return !!(this.screenCanvas?.handlesTap||this.surfacePatches?.handlesTap);}
-  get screenHandlesPinch(){return !!(this.screenCanvas?.handlesPinch||this.gestureTransforms?.handlesGesture);}
+  get screenHandlesTap(){return !!(this.screenCanvas?.handlesTap||this.surfacePatches?.handlesTap||this.gestureTransforms?.handlesPan);}
+  get screenHandlesPinch(){return !!(this.screenCanvas?.handlesPinch||this.gestureTransforms?.handlesGesture||this.surfacePatches?.handlesGestures);}
   get compiledCameraWarpAvailable(){return !!this.compiledWarp;}
   get compiledWarpProducerCount(){return this.compiledWarp?.pass.producerCount??0;}
   get usesTrackedEyes(){return this.trackedEyes.length>0||this.sourceEyes.length>0;}
@@ -764,6 +842,7 @@ export class Viewport {
   setLighting(mode:string){
     this.lightingDirty=true;
     if(!['studio','source','recovered'].includes(mode))throw new Error('Unknown lighting mode');
+    this.nativeLighting.value=mode!=='studio';
     this.lighting=mode;this.studioLights.visible=mode==='studio';this.scene.environment=mode==='studio'?this.environment:null;
     for(const light of this.sourceLights)light.visible=mode!=='studio';
     this.savedEnvironments?.setEnabled(mode!=='studio');
@@ -824,6 +903,9 @@ export class Viewport {
     this.instructions.sample(this.simulatorTimeSeconds);
     this.renderedFrames++;
     this.screenCanvas?.step(this.patchClockSeconds,this.eyelidTransforms?.blinkCount);
+    this.surfacePatches?.cameraImage((this.cameraView?this.simulatorBackdrop:this.simulatorImage)??
+      this.liveImagery?.source??this.screenVideo?.texture??null);
+    if(this.gestureTransforms?.animated&&this.simulatorTimeSeconds!==undefined)this.gestureTransforms.step(this.simulatorTimeSeconds);
     this.surfacePatches?.step(this.patchClockSeconds,this.eyelidTransforms?.blinkCount);
     const camera=this.editorCamera();
     if(this.guideReport){
@@ -924,7 +1006,7 @@ export class Viewport {
     this.surfacePatches?.dispose();this.surfacePatches=undefined;
     this.eyelidTransforms=undefined;
     this.eyelidMaterials=undefined;
-    this.gestureTransforms=undefined;
+    this.gestureTransforms=undefined;this.startingPose.clear();
     this.screenCanvas?.dispose();this.screenCanvas=undefined;
     this.authoring?.select('');
     this.motionLoadRequest++;this.motionLoading=false;
@@ -1105,6 +1187,10 @@ export class Viewport {
     // material with its actual images until that runtime's profile is extended.
     const extractedFaceImage=!!diffuseTextureId&&this.extractions.has(diffuseTextureId);
     const expression=!block&&geometry.hasAttribute('uv')&&this.surfaceExpression?.(value.source_node_id,material);
+    if(!block&&this.solidDefaults.has(value.source_node_id)&&material instanceof THREE.MeshPhongMaterial&&
+        !material.map&&!material.emissiveMap&&!material.normalMap&&!material.alphaMap)
+      bindDefaultLighting(material,this.nativeLighting);
+    if(expression===null)return material; // animated expression binds to this host after scene assembly
     if(expression){bindSurfaceDiffuse(material,expression);return material;}
     if(!block&&this.classic&&!value.clearcoat&&!Object.keys(value.image_textures??{}).length&&!extractedFaceImage){
       try{
@@ -1262,12 +1348,15 @@ export class Viewport {
       const color=nativeSpecularColorTexture(project,material.source_node_id);
       if(color)this.sourceNativeSpecularColors.set(material.source_node_id,color);
     }
+    this.solidDefaults=sourceDefaultMaterials(project,this.sourceNativeSpecularColors);
     this.reportMotion();
     const status:RenderStatus={loading:false,meshes:0,triangles:0,requested:project.preview.mesh_instances,errors:[],dynamicFaces:project.preview.dynamic_face_meshes,neutralFaces:0,extractionFaces:0,environmentMaterials:0,recoveredMaterials:0,sourceLights:0,particleEmitters:0};this.renderStatus=status;
     const compiledDocument=project.preview.compiled_document;
     const unresolvedDiffuse=new Map<THREE.Material,string>();
+    const sourcePrograms=new Map<THREE.Material,PatchProgram>();
     if(!compiledDocument&&this.core){
       const core=this.core,expressions=new Map<string,string|undefined>();
+      const animated=new Map<string,PatchProgram>();
       const diffuseErrors=new Map<string,string>();
       this.surfaceExpression=(id,material)=>{
         if(!expressions.has(id)){
@@ -1278,11 +1367,15 @@ export class Viewport {
             if(program&&isStaticSurfaceProgram(program)){
               const patch=new PatchMaterial(core,project,program,1);
               expressions.set(id,patch.surfaceExpression);patch.dispose();
+            }else if(program&&!program.terms.some(t=>['screenSize','pinch','panOffset','sampleRandom'].includes(t.op))){
+              animated.set(id,program);
             }
           }catch(error){diffuseErrors.set(id,node.name+': '+(error instanceof Error?error.message:String(error)));}
         }
         const issue=diffuseErrors.get(id);
         if(issue)unresolvedDiffuse.set(material,issue);
+        const program=animated.get(id);
+        if(program){sourcePrograms.set(material,program);return null;}
         return expressions.get(id);
       };
     }
@@ -1444,9 +1537,14 @@ export class Viewport {
       if(bindings.length)this.scriptPositions={bindings,apply:runtime.applyScriptVectors};
     }
     if(!compiledDocument&&this.core){
-      this.gestureTransforms=new ModernGestureTransforms(modernGestureTransformRoutes(project,this.core),this.nodeGroups,this.core);
+      const routes=modernGestureTransformRoutes(project,this.core);
+      this.gestureTransforms=new ModernGestureTransforms(routes,this.nodeGroups,this.core);
       if(this.gestureTransforms.active){
         this.gestureClockStart=performance.now();this.gestureTransforms.restart();
+        for(const route of routes){
+          const group=this.nodeGroups.get(route.node.id);
+          if(group)this.startingPose.set(group,group.matrix.clone());
+        }
         if(this.gestureTransforms.handlesGesture)this.renderer.domElement.style.setProperty('touch-action','none','important');
       }
     }
@@ -1924,6 +2022,7 @@ export class Viewport {
             mesh.scale.set(width/0.1,height/0.1,1);
             mesh.userData.sourceId=node.id;
             mesh.renderOrder=(sparkOrder.objectOrders.get(node.id)??0)*SPARK_DRAW_ORDER_STRIDE;
+            if(material.transparent)mesh.renderOrder+=sparkOrder.manual.get(node.id)??0;
             this.nodeGroups.get(node.id)!.add(mesh);
             status.meshes++;status.triangles+=triangles;
           }catch(error){status.errors.push(node.name+': '+String(error));}
@@ -2023,6 +2122,7 @@ export class Viewport {
             const selectionId=child?.instance??node.id;
             mesh.userData.sourceId=selectionId;mesh.userData.surfaceIndex=surfaceIndex;
             mesh.renderOrder=(sparkOrder.objectOrders.get(selectionId)??0)*SPARK_DRAW_ORDER_STRIDE;
+            if(active.transparent)mesh.renderOrder+=sparkOrder.manual.get(selectionId)??0;
             // The Viewer draws an alpha instance after an earlier screen-blended
             // instance of the same surface when both test and write depth.
             if (source?.depth_test && source.depth_write && active.transparent) {
@@ -2196,9 +2296,11 @@ export class Viewport {
     catch(error){status.errors.push('Base-color alpha: '+String(error));}
     this.eyelidMaterials=eyelidMaterialPatches(project,this.objects);
     if(this.core)try{
-      this.surfacePatches=surfacePatchPlayback(project,this.core,this.nodeGroups,status.errors,this.materialBases,this.materialPairs);
+      this.surfacePatches=surfacePatchPlayback(project,this.core,this.nodeGroups,status.errors,this.materialBases,this.materialPairs,sourcePrograms);
       await this.surfacePatches?.ready;
       if(generation!==this.generation)return;
+      this.setCameraSide(this.sourceCamera.direction);
+      this.setSimulatedTarget(this.simulatedTarget);
     }catch(error){status.errors.push('Surface patches: '+String(error));}
     status.errors.push(...new Set(unresolvedDiffuse.values()));
     try{this.eyelidTransforms=new EyelidTransforms(project,this.nodeGroups);}

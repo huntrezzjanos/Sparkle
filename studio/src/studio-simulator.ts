@@ -20,6 +20,7 @@ export const deviceSimulatorMarkup = '<aside id="device-simulator" aria-label="D
   '<details id="device-options"><summary data-simulator-icon="menu" aria-label="Simulator options" title="Simulator options"></summary>' +
   '<div class="device-options-pop"><small id="device-source"></small><button type="button" id="device-touch" aria-pressed="false">Simulate Touch</button>' +
   '<button type="button" id="device-side" aria-pressed="false" title="Simulate the back camera on recorded footage" hidden>Back Camera</button>' +
+  '<button type="button" id="device-target" aria-pressed="false" title="Send target found or lost to the patch graph on recorded footage" hidden>Simulate Target</button>' +
   '<details class="simulator-safe-menu"><summary>Safe Zones</summary><fieldset aria-label="Safe Zones">' +
   zones.map(([id, name])=>'<label><input type="checkbox" value="'+id+'"> '+name+'</label>').join('') +
   '<div class="guide-actions"><button type="button" data-zone-action="all">Select All</button><button type="button" data-zone-action="none">Deselect All</button></div>' +

@@ -68,8 +68,8 @@ float sdfStar(vec2 p,float r,float outer,float count){
   vec2 axis=vec2(vertex.y,outer-vertex.x);
   return dot(d,axis/max(length(axis),1e-20));
 }
-vec2 sdfSampleRotate(vec2 p,vec2 center,float degrees){
-  float a=radians(-degrees),c=cos(a),s=sin(a);
+vec2 sdfSampleRotate(vec2 p,vec2 center,float angle){
+  float a=-angle,c=cos(a),s=sin(a);
   return mat2(c,s,-s,c)*(p-center)+center;
 }
 vec3 patchBlendRgb(vec3 src,vec3 dst,int mode) {
@@ -108,6 +108,7 @@ export class PatchMaterial {
   private images:THREE.Texture[]=[];
   readonly material:THREE.ShaderMaterial;
   readonly needsCamera:boolean;
+  private readonly projected:boolean;
   readonly handlesTap:boolean;
   readonly handlesPinch:boolean;
   readonly usesBlink:boolean;
@@ -138,6 +139,7 @@ export class PatchMaterial {
     uniforms.diffuseLight={value:new THREE.Vector3(1,1,1)};
     bindings.forEach((_p,i)=>uniforms['im'+i]={value:null});
     this.needsCamera=program.terms.some(t=>t.op==='camera');
+    this.projected=program.terms.some(t=>t.op==='clipPosition');
     const lines=program.terms.map((term,i)=>{
       const a=term.args??[],v=(k:number)=>'n'+a[k],t=type(term.width);
       const cast=(k:number)=>program.terms[a[k]].width===term.width?v(k):t+'('+v(k)+')';
@@ -148,20 +150,23 @@ export class PatchMaterial {
       }else if(Object.hasOwn(binary,term.op))expr=cast(0)+binary[term.op]+cast(1);
       else switch(term.op){
         case 'uv':expr='sourceUV';break;
+        case 'clipPosition':expr='sparkClipPosition';break;
         case 'screenSize':expr='screenSize';break;
         case 'min':case 'max':expr=term.op+'('+cast(0)+','+cast(1)+')';break;
         case 'mod':expr='mod('+cast(0)+','+cast(1)+')';break;
         case 'pow':expr='pow('+cast(0)+','+cast(1)+')';break;
-        case 'abs':case 'sign':expr=term.op+'('+v(0)+')';break;
+        case 'abs':case 'sign':case 'length':expr=term.op+'('+v(0)+')';break;
         case 'dFdx':case 'dFdy':case 'fwidth':expr=term.op+'('+v(0)+')';break;
         case 'equal':expr='float('+v(0)+'=='+v(1)+')';break;
         case 'fromRange':expr='('+cast(0)+'-'+cast(1)+')/('+cast(2)+'-'+cast(1)+')';break;
         case 'less':expr='float('+v(0)+'<'+v(1)+')';break;
         case 'ifElse':expr=v(0)+'!=0.0?'+v(1)+':'+v(2);break;
+        case 'step':expr='step('+v(1)+','+v(0)+')';break;
         case 'smoothStep':expr='smoothstep('+v(1)+','+v(2)+','+v(0)+')';break;
         case 'mix':expr='mix('+v(0)+','+v(1)+','+v(2)+')';break;
         case 'gradientCircular':expr='2.0*length('+v(0)+'-vec2(0.5))';break;
         case 'sdfCircle':expr='length('+v(0)+'-'+v(1)+')-'+v(2);break;
+        case 'sdfRectangleSharp':expr='max(abs('+v(0)+'.x-'+v(1)+'.x)-'+v(2)+'.x,abs('+v(0)+'.y-'+v(1)+'.y)-'+v(2)+'.y)';break;
         case 'sdfStar':expr='sdfStar('+v(0)+'-'+v(1)+','+v(2)+','+v(3)+','+v(4)+')';break;
         case 'sdfSampleRotate':expr='sdfSampleRotate('+v(0)+','+v(1)+','+v(2)+')';break;
         case 'sdfSampleScale':expr='('+v(0)+'-'+v(1)+')/max(abs('+v(2)+'),vec2(1e-12))*sign('+v(2)+')+'+v(1);break;
@@ -190,7 +195,7 @@ export class PatchMaterial {
         case 'camera':{
           // Three uploads video frames to a linear-format texture, retaining the encoded bytes.
           // Its sRGB canvas textures decode in hardware. Both inputs feed the same Spark patch signal.
-          expr='readCamera('+v(0)+')';break;
+          expr=term.key==='topLeft'?'readCamera(vec2('+v(0)+'.x,1.0-'+v(0)+'.y))':'readCamera('+v(0)+')';break;
         }
         case 'image':expr='texture2D(im'+textureUnit.get(term)+','+v(0)+')';break;
         case 'constant':expr=t+'('+(term.values??[]).map(literal).join(',')+')';break;
@@ -222,14 +227,22 @@ export class PatchMaterial {
       ...(program.terms.some(t=>['rgbToHsl','hslToRgb','rgbToHsv','hsvToRgb'].includes(t.op))?[colorConversions]:[])
     ];
     const samplers=bindings.map((_p,i)=>'uniform sampler2D im'+i+';');
+    const projected=this.projected?'varying vec4 sparkClipPosition;':'';
     const expression=[...helpers,'vec4 sparkPatchDiffuse(vec2 sourceUV){',...lines,'return n'+program.output+';}'].join('\n');
-    this.surfaceCode=[...declarations,...samplers,expression].join('\n');
+    // Host materials perform their own colorspace conversion on output.
+    // Keep canvas samples linear and decode encoded video only once.
+    const camera=this.needsCamera?[
+      'uniform sampler2D cameraMap;uniform vec4 cameraCrop;uniform bool cameraIsVideo;',
+      'vec4 readCamera(vec2 uv){vec4 pixel=texture2D(cameraMap,uv*cameraCrop.xy+cameraCrop.zw);return cameraIsVideo?sRGBTransferEOTF(pixel):pixel;}'
+    ]:[];
+    this.surfaceCode=[projected,...camera,...declarations,...samplers,expression].join('\n');
     this.surfaceUniformNames=[...program.terms.flatMap((term,i)=>isPatchSignal(term.op)?['signal'+i]:
-      term.op==='tapCounter'?['gesture'+i]:[]),...bindings.map((_term,i)=>'im'+i)];
+      term.op==='tapCounter'?['gesture'+i]:[]),...bindings.map((_term,i)=>'im'+i),
+      ...(this.needsCamera?['cameraMap','cameraCrop','cameraIsVideo']:[])];
     if(isStaticSurfaceProgram(program))this.surfaceExpression=expression;
     this.material=new THREE.ShaderMaterial({name:'Spark diffuse patch',uniforms,
-      vertexShader:'varying vec2 sourceUV;void main(){sourceUV=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
-      fragmentShader:['varying vec2 sourceUV;uniform sampler2D cameraMap;uniform vec4 cameraCrop;uniform bool cameraIsVideo;uniform float opacity;',
+      vertexShader:projected+'varying vec2 sourceUV;void main(){sourceUV=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);'+(projected?'sparkClipPosition=gl_Position;':'')+'}',
+      fragmentShader:[projected,'varying vec2 sourceUV;uniform sampler2D cameraMap;uniform vec4 cameraCrop;uniform bool cameraIsVideo;uniform float opacity;',
         'vec4 readCamera(vec2 uv){vec4 pixel=texture2D(cameraMap,uv*cameraCrop.xy+cameraCrop.zw);return cameraIsVideo?pixel:sRGBTransferOETF(pixel);}',
         'uniform vec2 screenSize;uniform vec3 diffuseLight;uniform sampler2D personMask;uniform bool hasPersonMask;',...declarations,...helpers,
         ...samplers,'void main(){',...lines,
@@ -263,11 +276,14 @@ export class PatchMaterial {
   bindAnimatedDiffuse(material:THREE.Material){
     const previous=material.onBeforeCompile,previousKey=material.customProgramCacheKey();
     const code=this.surfaceCode,uniforms=this.material.uniforms,names=this.surfaceUniformNames;
+    const projected=this.projected;
     material.onBeforeCompile=function(shader,renderer){
       previous.call(this,shader,renderer);
       const map=shader.fragmentShader.includes('#include <map_fragment>')?'#include <map_fragment>':
         'diffuseColor*=sparkTextureColor(texture2D(map,vMapUv),sparkImageDiffuseMode);';
       shader.vertexShader='varying vec2 sparkSurfaceUV;\n'+shader.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nsparkSurfaceUV=uv;');
+      if(projected)shader.vertexShader='varying vec4 sparkClipPosition;\n'+shader.vertexShader.replace(
+        '#include <project_vertex>','#include <project_vertex>\nsparkClipPosition=gl_Position;');
       shader.fragmentShader='varying vec2 sparkSurfaceUV;\n'+code+'\n'+
         shader.fragmentShader.replace(map,'diffuseColor *= sparkPatchDiffuse(sparkSurfaceUV);');
       for(const name of names)shader.uniforms[name]=uniforms[name];
@@ -302,7 +318,7 @@ export class PatchMaterial {
 }
 
 export function isStaticSurfaceProgram(program:PatchProgram){
-  return !program.terms.some(t=>isPatchSignal(t.op)||['camera','image','screenSize','tapCounter','pinch'].includes(t.op));
+  return !program.terms.some(t=>isPatchSignal(t.op)||['camera','clipPosition','image','screenSize','tapCounter','pinch'].includes(t.op));
 }
 
 /** Evaluate the UV expression at each surface fragment, preserving the saved

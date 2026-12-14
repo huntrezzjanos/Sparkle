@@ -1,5 +1,17 @@
 import {sparkDefaultMultiplyGLSL} from './default-multiply-shader';
 
+/** Shared light equation from the v181 DefaultMaterial128 fragment. */
+export const sparkDirectLightGLSL=`
+vec3 sparkDirectLight(vec3 direction,vec3 intensity,vec3 normal,vec3 view,
+                      vec3 diffuseFactor,vec3 specularFactor,float shininess){
+ vec3 reflected=reflect(-direction,normal);
+ float nl=dot(direction,normal),rv=max(dot(reflected,view),0.0);
+ vec3 diffuse=diffuseFactor*(intensity*max(nl,0.0));
+ vec3 specular=specularFactor*(intensity*(pow(rv,shininess)*step(0.0,nl)));
+ return diffuse+specular;
+}
+`;
+
 /** Preserved v181 DefaultMaterial128, with explicit fragment-stage inputs.
  * This library does not choose live native specializations, pack source
  * uniforms, upload textures, or implement the final framebuffer conversion.
@@ -32,13 +44,10 @@ SparkDefaultMaterial sparkDefaultParameters(mat4 lighting,vec2 uv,int multiplyMo
  // The retained ambient column is read but not used by materialMain128.
  return SparkDefaultMaterial(emission.rgb,diffuse.rgb,diffuse.rgb,specular.rgb,clamp(specular.a*100.0,1.0,100.0));
 }
+${sparkDirectLightGLSL}
 vec3 sparkDefaultApplyLight(SparkDefaultLight light,float shadow,vec3 normal,vec3 view,SparkDefaultMaterial material){
- vec3 reflected=reflect(-light.direction,normal);
- vec3 intensity=light.color*shadow;
- float nl=dot(light.direction,normal),rv=max(dot(reflected,view),0.0);
- vec3 diffuse=material.diffuseFactor*(intensity*max(nl,0.0));
- vec3 specular=material.specularFactor*(intensity*(pow(rv,material.shininess)*step(0.0,nl)));
- return diffuse+specular;
+ return sparkDirectLight(light.direction,light.color*shadow,normal,view,
+   material.diffuseFactor,material.specularFactor,material.shininess);
 }
 vec3 sparkDefaultApplyLights(vec3 normal,vec3 view,SparkDefaultMaterial material,
  vec3 ambient,int count,SparkDefaultLight lights[4],float shadows[4]){

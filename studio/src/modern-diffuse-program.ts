@@ -4,9 +4,10 @@ import type {PatchWire,PatchValue} from './patch-graph-view';
 import {patchProgramOwner} from './patch-program-owner';
 import {staticBlockOutput} from './legacy-block-scale';
 import {sourceSectionOwner} from './material-textures';
+import {transitionLabels} from './patch-signals';
 
 interface Patch {
-  identifier:string;modelName:string;object?:string;objectProperty?:number;templateId?:string;
+  identifier:string;modelName:string;object?:string;objectProperty?:number|string;templateId?:string;
   variantInfo?:number;variadicInfo?:{input:number};values?:PatchValue[];
   subpatches?:string[];inputPorts?:string[];outputPorts?:string[];
 }
@@ -31,7 +32,7 @@ function materialBindings(project:Project){
     if(!scope||!Array.isArray(scope.program.patches))continue;
     const patches=scope.program.patches as Patch[];
     for(const sink of patches){
-      if(sink?.modelName!=='consumer_patch_model'||sink.objectProperty!==11||typeof sink.object!=='string')continue;
+      if(sink?.modelName!=='consumer_patch_model'||![11,'diffuse_texture_slot'].includes(sink.objectProperty??'')||typeof sink.object!=='string')continue;
       const list=byId.get(sink.object)??[];
       list.push({owner,scope,patches,sink});byId.set(sink.object,list);
     }
@@ -47,6 +48,17 @@ export function modernDiffuseProgram(project:Project,core:CompatibilityCore,mate
   const bindings=matches.filter(b=>b.owner.document===document);
   if(!bindings.length)return;
   const {owner,scope,patches,sink}=one(bindings,'diffuse material connection');
+  return connectedProgram(project,core,owner,scope,patches,{sink});
+}
+/** A vector feeding a scene property can use the same ports, nested
+ * groups, block parameters and animation signals as a material. */
+export function connectedVectorProgram(project:Project,core:CompatibilityCore,owner:SceneNode,patch:string,tag:string){
+  const scope=patchProgramOwner(project,owner);
+  if(!scope||!Array.isArray(scope.program.patches))throw Error('Missing vector graph.');
+  return connectedProgram(project,core,owner,scope,scope.program.patches as Patch[],{patch,tag});
+}
+function connectedProgram(project:Project,core:CompatibilityCore,owner:SceneNode,scope:Binding['scope'],
+  patches:Patch[],target:{sink:Patch}|{patch:string;tag:string}):PatchProgram{
   if(!Array.isArray(scope.program.connections))throw Error('Missing patch connections.');
   const wires=scope.program.connections as PatchWire[];
   const ports=(scope.program.ports??[]) as InterfacePort[];
@@ -90,6 +102,8 @@ export function modernDiffuseProgram(project:Project,core:CompatibilityCore,mate
   function read(p:Patch,tag:string):number{
     if(p.modelName==='producer_patch_model'){
       const node=one(project.nodes.filter(n=>scope.objectDocuments.has(n.document)&&n.identifier===p.object),'patch source');
+      if(node.model==='camera'&&(tag==='1000'||tag==='1001'))return emit('eventInput',1,[],undefined,tag==='1001'?'back':'front');
+      if(node.model==='moving_target_tracker_model'&&tag==='1001')return emit('eventInput',1,[],undefined,'target:'+node.id);
       if(node.model==='cameraTexture'&&tag==='0'){
         const camera=JSON.parse(node.properties_json).sourceSceneObjectIdentifier;
         one(project.nodes.filter(n=>scope.objectDocuments.has(n.document)&&n.identifier===camera&&n.model==='camera'),'camera texture source');
@@ -115,24 +129,139 @@ export function modernDiffuseProgram(project:Project,core:CompatibilityCore,mate
     if(p.modelName!=='template_patch_model')throw Error('Unsupported diffuse patch '+p.modelName+'.');
     const kind=p.templateId??'';
     const arg=(i:number,def?:number)=>input(p,String(i),def===undefined?undefined:{t:'double',v:def});
+    const number=(i:number,def?:number)=>{
+      const id=arg(i,def);
+      if(terms[id].width!==1)throw Error('Expected scalar at '+kind+' port '+i+'.');
+      return id;
+    };
+    const setting=(i:number,def?:number)=>{
+      const term=terms[number(i,def)];
+      if(term.op!=='constant')throw Error('Expected a fixed setting at '+kind+' port '+i+'.');
+      return term.values![0];
+    };
+    const connected=(port:string)=>inputs.get(p.identifier)?.has(port);
+    if(kind==='builtin.pulse'&&(tag==='100'||tag==='101'))return emit('edgePulse',1,[number(1,0)],[Number(tag==='100')]);
+    if(tag==='1001'){
+      // The packed groups in the original templates expose the same tags
+      // as their expanded input ports in the bundled .arp files.
+      if(kind==='builtin.group.loopAnimation'){
+        const mirrored=setting(103,0);
+        if(![0,1].includes(mirrored)||setting(104,0)!==0)throw Error('Unsupported loop settings.');
+        return emit('timeDriver',1,[number(102,1),number(101,1)],[1,mirrored]);
+      }
+      if(kind==='builtin.group.animation'){
+        return emit('triggeredDriver',1,[number(101,0),number(102,1),number(103,0),number(104,0)]);
+      }
+      if(kind==='builtin.group.transition'){
+        const curve=setting(104,0);
+        if(!Number.isInteger(curve)||curve<0||curve>=transitionLabels.length)throw Error('Unsupported transition curve.');
+        const t=emit('transitionProgress',1,[number(101,0)],[curve]);
+        const start=arg(102,0),end=arg(103,1);
+        if(terms[start].width!==terms[end].width)throw Error('Transition endpoints must have matching widths.');
+        return emit('mix',terms[start].width,[start,end,t]);
+      }
+    }
     if(kind==='builtin.group.shaderVectorUnpack'){
       const source=arg(1),width=terms[source].width,channel=['100','101','102','103'].indexOf(tag);
       if(!((p.variantInfo===14&&width===3)||(p.variantInfo===15&&width===4))||channel<0||channel>=width)throw Error('Invalid Unpack socket.');
       return emit('swizzle',1,[source],undefined,'xyzw'[channel]);
     }
     if(tag!=='100')throw Error('Unsupported patch output '+tag+'.');
+    if(kind==='builtin.value')return arg(1,0);
+    if(kind==='builtin.runtime')return emit('runtimeSeconds',1);
+    if(kind==='builtin.toggle')return emit('toggle',1,[number(1,0),number(2,0),number(3,0)]);
+    if(kind==='builtin.binaryScalarGtOperator')return emit('less',1,[number(2,0),number(1,0)]);
+    if(kind==='builtin.binaryScalarLtOperator')return emit('less',1,[number(1,0),number(2,0)]);
+    if(kind==='builtin.delay'&&p.variantInfo===0){
+      const id=number(1),input=terms[id],wait=number(2,1);
+      if(input.op==='edgePulse')return emit('pulseDelay',1,[id,wait]);
+      // Shifting a fixed-duration driver's three control pulses preserves
+      // its complete ramp, including on a seek across the delay boundary.
+      if(input.op==='triggeredDriver'&&terms[input.args![1]].op==='constant'&&terms[wait].op==='constant'){
+        const delayed=input.args!.map((v,i)=>i===1?v:emit('pulseDelay',1,[v,wait]));
+        return emit('triggeredDriver',1,delayed);
+      }
+      throw Error('Unsupported delay input.');
+    }
+    if(kind==='builtin.delay'&&p.variantInfo===2)return emit('booleanDelay',1,[number(1,0),number(2,1)]);
+    if(kind==='builtin.binaryBoolOrOperator'||kind==='builtin.binaryBoolAndOperator'){
+      return arithmetic(kind==='builtin.binaryBoolOrOperator'?'max':'min',number(1,0),number(2,0));
+    }
+    const gestures:Record<string,string>={'builtin.panGesture':'pan','builtin.group.rotateGesture':'rotate',
+      'builtin.rotateGesture':'rotate','builtin.pinchGesture':'pinch','builtin.tapGesture':'tap','builtin.longPressGesture':'longPress'};
+    if(Object.hasOwn(gestures,kind)){
+      const key=gestures[kind];
+      const port=key==='tap'||key==='longPress'?1:2;
+      if(port===2&&setting(1,0)!==0)throw Error('Unresolved gesture reset.');
+      return arithmetic('mul',emit('eventInput',1,[],undefined,key),number(port,1));
+    }
+    if(kind==='builtin.shaders.fallback'){
+      const empty=p.values?.some(v=>v.port==='1'&&v.value.t==='object_ref'&&v.value.v==='');
+      return connected('1')||(!empty&&p.values?.some(v=>v.port==='1'))?arg(1):arg(2);
+    }
+    if(kind==='builtin.shaderAttribute'&&setting(1,0)===3)return uv;
+    // Vertex Transform x Fragment Stage(Position) is the projected vertex.
+    // Preserve clip W for the saved perspective divide and UV swizzles.
+    if(kind==='builtin.variadicMathMul'&&p.variadicInfo?.input===2){
+      function linked(node:Patch,i:string){
+        const wires=inputs.get(node.identifier)?.get(i);
+        return wires?.length===1&&wires[0].fromPort==='100'?members.get(wires[0].fromPatch):undefined;
+      }
+      const uniform=linked(p,'1'),stage=linked(p,'2');
+      if(uniform?.templateId==='builtin.shaderUniform'&&stage?.templateId==='builtin.shaders.fragmentStage'){
+        const attr=linked(stage,'1');
+        const first=(n:Patch)=>!inputs.has(n.identifier)&&(!n.values?.length||
+          (n.values.length===1&&n.values[0].port==='1'&&n.values[0].value.v===0));
+        if(attr?.templateId==='builtin.shaderAttribute'&&first(attr)&&first(uniform))
+          return emit('clipPosition',4);
+      }
+    }
+    if(kind==='builtin.shaders.vectorSwizzler'){
+      const source=arg(1),mask=p.values?.find(v=>v.port==='2')?.value.v;
+      if(connected('2')||typeof mask!=='string'||!/^([xyzw01]{1,4}|[rgba01]{1,4})$/.test(mask))
+        throw Error('Invalid shader swizzle.');
+      return emit('swizzle',mask.length,[source],undefined,mask);
+    }
+    if(kind==='builtin.shaders.textureSampler'){
+      const texture=arg(1),at=arg(2);
+      if(terms[texture].op!=='camera'||terms[at].width!==2||connected('3')||connected('4'))
+        throw Error('Unsupported texture sampler inputs.');
+      return emit('camera',4,[at],undefined,'topLeft');
+    }
+    if(kind==='builtin.shaders.fragmentStage'){
+      const source=arg(1);
+      if(terms[source].op!=='uv')throw Error('Unsupported interpolated attribute.');
+      return source;
+    }
     const typed=(i:number,width:number,fallback?:number[])=>{
       const term=input(p,String(i),fallback&&{t:width===1?'double':'vec'+width,v:width===1?fallback[0]:fallback});
       if(terms[term].width!==width)throw Error('Wrong input width for '+kind);
       return term;
     };
+    // Circle and Rectangle defaults, Exact / Sharp ordering and radians
+    // come from the corresponding port metadata in the archived subgraphs.
     if(kind==='builtin.shaders.sdfCircle'||kind==='builtin.shaders.sdfStar'){
-      const center=typed(1,2,[0.5,0.5]),radius=typed(2,1);
+      const center=typed(1,2,[0.5,0.5]),radius=typed(2,1,kind.endsWith('Circle')?[.5]:undefined);
       return kind.endsWith('Circle')?emit('sdfCircle',1,[uv,center,radius]):
         emit('sdfStar',1,[uv,center,radius,typed(3,1),typed(4,1)]);
     }
+    if(kind==='builtin.shaders.sdfRectangle'){
+      const variant=setting(3,0);
+      if(variant!==0&&variant!==1)throw Error('Unknown SDF rectangle variant.');
+      return emit(variant===1?'sdfRectangleSharp':'sdfRectangle',1,[uv,typed(1,2,[.5,.5]),typed(2,2,[.5,.5])]);
+    }
+    if(kind==='builtin.shaders.sdfTranslation'){
+      const outer=uv;
+      uv=arithmetic('sub',outer,typed(2,2,[0,0]));
+      try{return typed(1,1);}finally{uv=outer;}
+    }
+    if(kind==='builtin.shaders.sdfComplement')return arithmetic('sub',scalar(0),number(1));
+    if(kind==='builtin.shaders.sdfAnnular')return arithmetic('sub',emit('abs',1,[number(1)]),number(2,0));
+    if(kind==='builtin.shaders.sdfDifference')return arithmetic('max',number(1),arithmetic('sub',scalar(0),number(2)));
+    if(kind==='builtin.shaders.sdfUnion')return arithmetic('min',number(1),number(2));
+    if(kind==='builtin.shaders.sdfIntersection')return arithmetic('max',number(1),number(2));
     if(kind==='builtin.shaders.sdfScale'||kind==='builtin.shaders.sdfRotation'){
-      const scale=kind.endsWith('Scale'),origin=typed(2,2,[0.5,0.5]),param=scale?typed(3,2):typed(3,1);
+      const scale=kind.endsWith('Scale'),origin=typed(2,2,[0.5,0.5]),param=scale?typed(3,2,[1,1]):typed(3,1,[0]);
       const outer=uv;
       uv=emit(scale?'sdfSampleScale':'sdfSampleRotate',2,[outer,origin,param]);
       try{const distance=typed(1,1);return scale?emit('sdfScaleDistance',1,[distance,param]):distance;}
@@ -141,6 +270,12 @@ export function modernDiffuseProgram(project:Project,core:CompatibilityCore,mate
     if(kind==='builtin.mathToRange'){
       const t=arg(1),lo=arg(2,0),hi=arg(3,1);
       return arithmetic('add',lo,arithmetic('mul',t,arithmetic('sub',hi,lo)));
+    }
+    if(kind==='builtin.mathStep')return emit('step',1,[number(1,0),number(2,0)]);
+    if(kind==='builtin.mathDistance'){
+      const a=arg(1),b=arg(2);
+      const diff=arithmetic('sub',a,b);
+      return emit(terms[diff].width===1?'abs':'length',1,[diff]);
     }
     if(kind==='builtin.mathSmoothStep')return emit('smoothStep',1,[typed(1,1),typed(2,1,[0]),typed(3,1,[1])]);
     if(kind==='builtin.mathMix'){
@@ -152,7 +287,7 @@ export function modernDiffuseProgram(project:Project,core:CompatibilityCore,mate
       const widths=p.variantInfo===13?[terms[arg(1)].width,1]:p.variantInfo===14?[1,1,1]:undefined;
       if(widths&&widths[0]+widths.length-1>4)throw Error('Invalid Pack width.');
       if(!widths)throw Error('Unsupported Pack variant.');
-      const args=widths.map((w,i)=>{const a=arg(i+1);if(terms[a].width!==w)throw Error('Invalid Pack input.');return a;});
+      const args=widths.map((w,i)=>{const a=arg(i+1,w===1?0:undefined);if(terms[a].width!==w)throw Error('Invalid Pack input.');return a;});
       return emit('pack',widths.reduce((a,b)=>a+b,0),args);
     }
     if(kind==='builtin.shaders.colorSpaceConvert'){
@@ -165,7 +300,7 @@ export function modernDiffuseProgram(project:Project,core:CompatibilityCore,mate
       return b==='rgb'?base:emit(b==='hsl'?'rgbToHsl':'rgbToHsv',3,[base]);
     }
     if(kind==='builtin.IfThenElseOperator'){
-      const c=arg(1),yes=arg(2),no=arg(3);
+      const c=arg(1,1),yes=arg(2),no=arg(3);
       if(terms[c].width!==1||terms[yes].width!==terms[no].width)throw Error('Incompatible conditional inputs.');
       return emit('ifElse',terms[yes].width,[c,yes,no]);
     }
@@ -194,6 +329,15 @@ export function modernDiffuseProgram(project:Project,core:CompatibilityCore,mate
     active.add(key);
     try{const result=read(p,tag);memo.set(key,result);return result;}finally{active.delete(key);}
   }
-  const result=input(sink,'1');if(terms[result].width!==4)throw Error('Diffuse patch output needs RGBA.');
+  if('patch' in target){
+    const vector=output(target.patch,target.tag);
+    if(terms[vector].width!==3)throw Error('Scene property needs a three-component vector.');
+    return {terms,output:vector};
+  }
+  let result=input(target.sink,'1');
+  // A scalar attached to the texture slot supplies coverage. Keep the
+  // original material tint and opacity as the host's own multipliers.
+  if(terms[result].width===1)result=emit('swizzle',4,[result],undefined,'111x');
+  if(terms[result].width!==4)throw Error('Diffuse patch output needs RGBA.');
   return {terms,output:result};
 }

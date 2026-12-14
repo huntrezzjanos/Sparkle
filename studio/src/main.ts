@@ -35,7 +35,7 @@ import {materialSlots,renderMaterialSlots,renderMaterialSettings} from './materi
 import {importMaterialImage} from './material-image-source';
 import './material-inspector.css';
 import {SceneTree} from './scene-tree';
-import {recordedPlane,sourceCameraRestrictions,type CameraSide} from './source-camera-visibility';
+import {initialRecordedSide,recordedPlane,sourceCameraRestrictions,type CameraSide} from './source-camera-visibility';
 import {renderSceneLight} from './light-inspector';
 import {renderSceneLayer,createAndAssignSceneLayer,editLayerProperties,layerNodes} from './scene-layer';
 import {isVariadicMathTemplate,modernPatchPorts,modernPatchValues,renderPatchGraph,setPatchScalarPreview} from './patch-graph-view';
@@ -118,6 +118,8 @@ try {
   device.simulateTouch=false;
   device.onStatus=status=>{deviceStatus=status;studioConsoleDiagnostics('Simulator',status.errors,project?.preview.compiled_document?'warning':'error',status.consoleLevels);};
   device.onScreenTap=()=>{viewport?.toggleCanvasTap();};
+  device.onSurfaceGesture=(name,on)=>viewport?.surfaceGesture(name,on);
+  device.onScenePan=(x,y)=>viewport?.panScene(x,y);
   device.onScreenPinch=(ratio,angle)=>viewport?.pinchCanvas(ratio,angle);
   device.onScreenPan=(x,y)=>viewport?.panCanvas(x,y);
 } catch {playback.textContent='Device preview unavailable';}
@@ -260,13 +262,21 @@ function releaseInput(){
 let simulatedSide:CameraSide='front';
 let physicalSide:CameraSide='front';
 const sideButton=element<HTMLButtonElement>('device-side');
+const targetButton=element<HTMLButtonElement>('device-target');
+let simulateTarget=true;
 let plane:ReturnType<typeof recordedPlane>,planePending=false;
 let planeTap:{id:string;x:number;y:number}|undefined;
+let planeFit:{id:string;depth:number}|undefined;
 function applyRecordedPlane(){
   // Automatic drop starts halfway into the lower half of the simulator.
   // A tap can set the exact position instead. Both views share one pose.
   const tap=plane&&planeTap?.id===plane.id?planeTap:undefined;
-  const point=plane&&(tap||plane.automatic)?device?.recordedPoint(tap?.x??0,tap?.y??-.5,plane.depth):undefined;
+  if(plane&&readyRevision===previewRevision&&planeFit?.id!==plane.id){
+    const depth=device?.recordedDepth(plane.id,plane.depth);
+    if(depth)planeFit={id:plane.id,depth};
+  }
+  const point=plane&&planeFit?.id===plane.id&&(tap||plane.automatic)?
+    device?.recordedPoint(tap?.x??0,tap?.y??-.5,planeFit.depth):undefined;
   planePending=!!plane&&!!(tap||plane.automatic)&&!point;
   viewport?.placeRecordedPlane(plane?.id,point);
   device?.placeRecordedPlane(plane?.id,point);
@@ -284,8 +294,16 @@ function setSimulationCamera(side:CameraSide){
   sideButton.setAttribute('aria-pressed',String(side==='back'));
   sideButton.hidden=studioSource==='camera'||!project||!sourceCameraRestrictions(project).size;
   plane=project&&side==='back'&&(studioSource==='recording'||studioSource==='clip')?recordedPlane(project):undefined;
+  const trackers=project&&side==='back'&&(studioSource==='recording'||studioSource==='clip')?
+    project.nodes.filter(n=>n.model==='moving_target_tracker_model'&&sourceCameraRestrictions(project!).get(n.id)?.visibleInPreview&&
+      JSON.parse(n.properties_json).isStaticTarget===true):[];
+  targetButton.hidden=trackers.length!==1;
+  targetButton.setAttribute('aria-pressed',String(simulateTarget&&!targetButton.hidden));
+  const target=simulateTarget&&!targetButton.hidden?trackers[0].id:undefined;
+  device?.setSimulatedTarget(target);viewport?.setSimulatedTarget(target);
   applyRecordedPlane();
 }
+targetButton.onclick=()=>{simulateTarget=!simulateTarget;setSimulationCamera(simulatedSide);};
 sideButton.onclick=()=>{
   if(studioSource==='camera')return;
   simulatedSide=simulatedSide==='front'?'back':'front';
@@ -595,7 +613,9 @@ function updateDirty(){setDirty(project!==cleanProject||scriptSourceDrafts.size>
 function markClean(snapshot=project){cleanProject=snapshot;updateDirty();}
 function beginDocument(next:Project,stem=next.name,blank=false){
   guide.clear();
-  simulatedSide='front';
+  simulatedSide=initialRecordedSide(next);
+  planeFit=undefined;
+  simulateTarget=true;
   planeTap=undefined;
   personMatte?.dispose();personMatte=undefined;delete element('device-view').dataset.personMatteTime;
   scriptSourceDrafts.clear();

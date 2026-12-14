@@ -2,28 +2,65 @@ import {patchProgramOwner} from './patch-program-owner';
 import type {Object3D} from 'three';
 import type {CompatibilityCore,PreviewNode,Project} from './core';
 import {applySourceLocalTransform} from './scene-transform';
-import {packagedBlockScale,type BlockScaleSignal} from './legacy-block-scale';
+import {packagedBlockVector,type BlockVectorSignal} from './legacy-block-scale';
+import {connectedVectorProgram} from './modern-diffuse-program';
+import type {PatchProgram} from './patch-material';
+import {PatchSignals} from './patch-signals';
 
-type Field='scale'|'rotation';
+type Field='scale'|'rotation'|'position';
 type Triple=[number,number,number];
-type Signal={factor:number;gesture:boolean};
+type Signal={factor:number;gesture:boolean;axis?:0|1;tapReset?:boolean};
 type Patch={identifier:string;modelName:string;name?:string;templateId?:string;variantInfo?:unknown;
   variadicInfo?:{input?:number};object?:string;objectProperty?:unknown;values?:{port:string;value:{t:string;v:unknown}}[]};
 type Wire={fromPatch:string;fromPort:string;toPatch:string;toPort:string};
-interface Route {node:PreviewNode;field:Field;components:[Signal,Signal,Signal];blockScale?:BlockScaleSignal}
-interface State {source:PreviewNode;object:Object3D;scale?:Route;rotation?:Route}
+interface Route {node:PreviewNode;field:Field;components:[Signal,Signal,Signal];block?:BlockVectorSignal;signals?:PatchSignals}
+interface State {source:PreviewNode;object:Object3D;scale?:Route;rotation?:Route;position?:Route}
 const number=(n:unknown):n is number=>typeof n==='number'&&Number.isFinite(n);
 const unit=(factor:number,gesture=false):Signal=>({factor,gesture});
+
+/** Numeric scene outputs share the material graph clock and event rules.
+ * Evaluate once per node in dependency order, including scalar broadcasts.
+ * A texture, attribute or other GPU-only dependency invalidates this path. */
+function vectorSignal(program:PatchProgram){
+  const signals=new PatchSignals(program.terms);
+  const slots:number[][]=[],steps:(()=>void)[]=[];
+  for(const [id,t] of program.terms.entries()){
+    const uniform=signals.uniforms.get(id);
+    const out=Array<number>(t.width).fill(0);
+    slots.push(out);
+    if(t.op==='uv'&&id===0)continue;
+    if(uniform){
+      if(t.width!==1||t.op==='eventInput'&&t.key!=='longPress')return;
+      steps.push(()=>{out[0]=uniform.value as number;});
+      continue;
+    }
+    if(t.op==='constant'){slots[id]=t.values!;continue;}
+    const args=t.args!.map(i=>slots[i]);
+    if(t.args?.includes(0))return;
+    const [a,b,c]=args;
+    if(t.op==='pack'){steps.push(()=>{let k=0;for(const v of args)for(const x of v)out[k++]=x;});continue;}
+    const op:((x:number,y:number)=>number)|undefined=t.op==='mul'?(x,y)=>x*y:t.op==='add'?(x,y)=>x+y:
+      t.op==='sub'?(x,y)=>x-y:t.op==='div'?(x,y)=>x/y:t.op==='less'?(x,y)=>Number(x<y):
+      t.op==='mix'?(x,y)=>x+(y-x)*c[0]:undefined;
+    if(!op)return;
+    steps.push(()=>{for(let i=0;i<out.length;i++)out[i]=op(a[i]??a[0],b[i]??b[0]);});
+  }
+  const signal:BlockVectorSignal={animated:signals.uniforms.size>0,sample(seconds){
+    signals.step(seconds);
+    for(const step of steps)step();
+    return slots[program.output].slice() as Triple;
+  }};
+  return {signal,signals};
+}
 const scalarValue=(p:Patch,port:string)=>{
   const hits=p.values?.filter(v=>v.port===port);
   const v=hits?.[0]?.value;
   return hits?.length===1&&v?.t==='double'&&number(v.v)?v.v:undefined;
 };
 
-/** The saved Screen Pinch and Screen Rotate templates drive 3D Scale and Rotation via
- * Pack(vec3). Rotation is admitted only for homogeneous expressions: a gesture
- * angle times dimensionless constants, with zero on unconnected axes. This makes
- * the route independent of the Patch Editor's degrees / native radians display. */
+/** Combine the block's position and rotation offsets with the connected
+ * Screen Pan and Screen Rotate. Only scale uses a multiplicative composition.
+ * Block rotations are authored in degrees. Contact angles are already radians. */
 export function modernGestureTransformRoutes(project:Project,core?:CompatibilityCore):Route[]{
   if(project.preview.compiled_document)return [];
   const preview=new Map(project.preview.nodes.map(n=>[n.id,n]));
@@ -63,7 +100,7 @@ export function modernGestureTransformRoutes(project:Project,core?:Compatibility
       const key=row.object+'|'+row.objectProperty;
       let rows=sinks.get(key);if(!rows)sinks.set(key,rows=[]);rows.push(row);
     }
-    const outputs=new Map<string,BlockScaleSignal|undefined>();
+    const outputs=new Map<string,BlockVectorSignal|undefined>();
     function blockOutput(wire:Wire){
       const source=patches.get(wire.fromPatch);
       if(!core||!source?.object||source.modelName!=='producer_patch_model'||ambiguous.has(source.identifier)||incoming.has(source.identifier))return;
@@ -73,21 +110,41 @@ export function modernGestureTransformRoutes(project:Project,core?:Compatibility
       if([...patches.values()].some(p=>p.object===source.object&&p.modelName==='consumer_patch_model'&&incoming.has(p.identifier)&&
           ![0,1,2,3].includes(p.objectProperty as number)))return;
       const tag=String(wire.fromPort),key=source.object+'|'+tag;
-      if(!outputs.has(key))outputs.set(key,packagedBlockScale(project,core,instances[0],tag,owner.document));
+      if(!outputs.has(key))outputs.set(key,packagedBlockVector(project,core,instances[0],tag,owner.document));
       return outputs.get(key);
+    }
+    const enabled=(patch:Patch,tag:string)=>!patch.values?.length||
+      (patch.values.length===1&&patch.values[0].port===tag&&patch.values[0].value.t==='bool'&&patch.values[0].value.v===true);
+    function panVector(wire:Wire,axis:0|1,depth=0):Signal|undefined{
+      const p=patches.get(wire.fromPatch);
+      if(!p||p.modelName!=='template_patch_model'||ambiguous.has(p.identifier)||depth>8)return;
+      const inputs=incoming.get(p.identifier);
+      if(p.templateId==='builtin.panGesture'&&wire.fromPort==='101'&&enabled(p,'2')){
+        if(!inputs?.size)return {factor:1,gesture:true,axis};
+        const reset=inputs.get('1');
+        if(inputs.size!==1||reset?.length!==1||reset[0].fromPort!=='100')return;
+        const tap=patches.get(reset[0].fromPatch);
+        if(tap?.templateId==='builtin.tapGesture'&&enabled(tap,'1')&&!ambiguous.has(tap.identifier)&&!incoming.has(tap.identifier))
+          return {factor:1,gesture:true,axis,tapReset:true};
+      }
+      if(p.templateId==='builtin.variadicMathMul'&&wire.fromPort==='100'&&p.variadicInfo?.input===2&&inputs?.size===1){
+        const [port,edges]=[...inputs][0];
+        if(!['1','2'].includes(port)||edges.length!==1)return;
+        const factor=scalarValue(p,port==='1'?'2':'1'),upstream=panVector(edges[0],axis,depth+1);
+        if(upstream&&factor!==undefined&&number(factor*upstream.factor))return {...upstream,factor:factor*upstream.factor};
+      }
     }
     function calc(source:Wire,field:Field,seen:Set<string>):Signal|undefined{
       const p=patches.get(source.fromPatch),port=String(source.fromPort);
       if(!p||p.modelName!=='template_patch_model'||ambiguous.has(p.identifier)||seen.has(p.identifier)||seen.size>=24)return;
       const linked=incoming.get(p.identifier);
       const gesture=field==='scale'?'builtin.pinchGesture':'builtin.group.rotateGesture';
-      if(p.templateId===gesture&&port==='101'&&!linked){
-        // Explicit Enabled, with no reset pulse or other gate. The implicit
-        // and stateful variants remain in the original document.
-        const settings=p.values;
-        if(settings?.length===1&&settings[0].port==='2'&&settings[0].value?.t==='bool'&&settings[0].value.v===true)return unit(1,true);
-        return;
+      if(field==='position'&&p.templateId==='builtin.group.shaderVectorUnpack'&&p.variantInfo===13&&
+        (port==='100'||port==='101')&&linked?.size===1){
+        const vector=linked.get('1');
+        return vector?.length===1?panVector(vector[0],port==='100'?0:1):undefined;
       }
+      if(field!=='position'&&p.templateId===gesture&&port==='101'&&!linked&&enabled(p,'2'))return unit(1,true);
       if(p.templateId!=='builtin.variadicMathMul'||port!=='100'||p.variantInfo!==0)return;
       const count=p.variadicInfo?.input;
       if(!Number.isInteger(count)||count===undefined||count<2||count>32)return;
@@ -99,32 +156,54 @@ export function modernGestureTransformRoutes(project:Project,core?:Compatibility
         const edges=linked?.get(tag),literal=scalarValue(p,tag);
         const input=edges?.length===1?calc(edges[0],field,active):!edges&&literal!==undefined?unit(literal):undefined;
         if(!input||(result.gesture&&input.gesture))return;
-        result=unit(result.factor*input.factor,result.gesture||input.gesture);
+        result={...(input.gesture?input:result),factor:result.factor*input.factor};
         if(!number(result.factor))return;
       }
       return result;
     }
     for(const group of sinks.values()){
       if(group.length!==1)continue;
-      const sink=group[0],field=sink.objectProperty===2?'scale':sink.objectProperty===3?'rotation':undefined;
+      const sink=group[0],field=sink.objectProperty===1?'position':sink.objectProperty===2?'scale':sink.objectProperty===3?'rotation':undefined;
       if(!field||sink.variantInfo!==10||ambiguous.has(sink.identifier))continue;
       const targets=objects.get(sink.object!);
       if(targets?.length!==1||!['sceneObject','block_scene_model','3_d_object_instance_model','plane'].includes(targets[0].model))continue;
       const sinkInputs=incoming.get(sink.identifier)!,writers=sinkInputs.get('101');
       if(sinkInputs.size!==1||writers?.length!==1)continue;
       const target=preview.get(targets[0].id)!;
-      let wire=writers[0],blockScale:BlockScaleSignal|undefined;
-      if(field==='scale'){
-        const direct=blockOutput(wire);
-        if(direct){routes.push({node:target,field,components:[unit(1),unit(1),unit(1)],blockScale:direct});continue;}
-        const mul=patches.get(wire.fromPatch);
-        if(mul?.modelName==='template_patch_model'&&mul.templateId==='builtin.variadicMathMul'&&mul.variantInfo===5&&
-            mul.variadicInfo?.input===2&&!ambiguous.has(mul.identifier)&&String(wire.fromPort)==='100'){
-          const inputs=incoming.get(mul.identifier),left=inputs?.get('1'),right=inputs?.get('2');
+      let wire=writers[0],block:BlockVectorSignal|undefined;
+      const direct=blockOutput(wire),neutral=field==='scale'?1:0;
+      if(direct){routes.push({node:target,field,components:[unit(neutral),unit(neutral),unit(neutral)],block:direct});continue;}
+      const op=patches.get(wire.fromPatch);
+      if(core&&field==='scale'&&op?.templateId==='builtin.variadicMathMul'&&op.variantInfo===5&&
+          incoming.get(op.identifier)?.size===1&&op.values?.some(v=>v.value.t==='vec3')){
+        // A static object parameter can size a vector without a gesture.
+        try{
+          const value=vectorSignal(connectedVectorProgram(project,core,owner,wire.fromPatch,wire.fromPort));
+          if(value&&!value.signal.animated){
+            routes.push({node:target,field,components:[unit(1),unit(1),unit(1)],block:value.signal});continue;
+          }
+        }catch{/* Leave unsupported vector sources at the authored pose. */}
+      }
+      if(op?.modelName==='template_patch_model'&&op.templateId===(field==='scale'?'builtin.variadicMathMul':'builtin.variadicMathAdd')&&op.variantInfo===5&&
+          op.variadicInfo?.input===2&&!ambiguous.has(op.identifier)&&String(wire.fromPort)==='100'){
+          const inputs=incoming.get(op.identifier),left=inputs?.get('1'),right=inputs?.get('2');
           if(inputs?.size!==2||left?.length!==1||right?.length!==1)continue;
           const a=blockOutput(left[0]),b=blockOutput(right[0]);if(!!a===!!b)continue;
-          blockScale=a??b;wire=a?right[0]:left[0];
-        }
+          block=a??b;wire=a?right[0]:left[0];
+      }
+      if(core&&field==='position'&&wire.fromPort==='1001'&&patches.get(wire.fromPatch)?.templateId==='builtin.group.transition'){
+        try{
+          const value=vectorSignal(connectedVectorProgram(project,core,owner,wire.fromPatch,wire.fromPort));
+          if(value?.signals.handlesGestures){
+            const offset=block;
+            const movement:BlockVectorSignal={animated:true,sample(t){
+              const position=value.signal.sample(t),base=offset?.sample(t);
+              return base?position.map((x,i)=>x+base[i]) as Triple:position;
+            }};
+            routes.push({node:target,field,components:[unit(0),unit(0),unit(0)],block:movement,signals:value.signals});
+          }
+        }catch{/* Other transitions can still use the regular animation path. */}
+        continue;
       }
       if(String(wire.fromPort)!=='100')continue;
       const pack=patches.get(wire.fromPatch);
@@ -145,7 +224,7 @@ export function modernGestureTransformRoutes(project:Project,core?:Compatibility
         }
       }
       if(result.length!==3||!result.some(x=>x.gesture))continue;
-      routes.push({node:target,field,components:[result[0],result[1],result[2]],...(blockScale?{blockScale}:{})});
+      routes.push({node:target,field,components:[result[0],result[1],result[2]],block});
     }
   }
   return routes;
@@ -162,14 +241,16 @@ export function contactDelta(previous:[number,number],current:[number,number]){
 export class ModernGestureTransforms {
   private scale=1;
   private angle=0;
+  private offset=[0,0];
+  private resetOffset=[0,0];
   private seconds=0;
   private states:State[]=[];
   constructor(routes:Route[],groups:ReadonlyMap<string,Object3D>,private core:CompatibilityCore){
     const states=new Map<string,State>();
     for(const route of routes){
       const object=groups.get(route.node.id);if(!object)continue;
-      if(route.blockScale&&!route.blockScale.animated&&!route.components.some(v=>v.gesture)&&
-         route.blockScale.sample(0).every((x,i)=>x*route.components[i].factor===route.node.transform.scale[i]))continue;
+      if(route.block&&!route.block.animated&&!route.components.some(v=>v.gesture)&&
+         route.block.sample(0).every((x,i)=>x*(route.field==='rotation'?Math.PI/180:1)===route.node.transform[route.field][i]))continue;
       let state=states.get(route.node.id);
       if(!state)states.set(route.node.id,state={source:route.node,object});
       state[route.field]=route;
@@ -178,11 +259,31 @@ export class ModernGestureTransforms {
   }
   get active(){return this.states.length>0;}
   get handlesGesture(){return this.states.some(s=>[s.scale,s.rotation].some(r=>r?.components.some(v=>v.gesture)));}
-  get animated(){return this.states.some(s=>s.scale?.blockScale?.animated);}
+  get handlesPan(){return this.states.some(s=>s.position?.components.some(v=>v.axis!==undefined));}
+  get handlesPress(){return this.states.some(s=>s.position?.signals?.handlesGestures);}
+  event(name:string,on:boolean,seconds:number){
+    this.step(seconds);
+    for(const state of this.states)if(state.position?.signals){
+      state.position.signals.event(name,on);this.apply(state);
+    }
+  }
+  get animated(){return this.states.some(s=>s.scale?.block?.animated||s.position?.block?.animated||s.rotation?.block?.animated);}
+  pan(dx:number,dy:number){
+    const next=[this.offset[0]+dx,this.offset[1]+dy];
+    if(!next.every(n=>number(n)&&Number.isFinite(Math.fround(n))))return;
+    this.offset=next;
+    for(const state of this.states)if(state.position)this.apply(state);
+  }
+  tap(){
+    if(!this.states.some(s=>s.position?.components.some(v=>v.tapReset)))return false;
+    this.resetOffset=this.offset.slice();
+    for(const state of this.states)if(state.position)this.apply(state);
+    return true;
+  }
   step(seconds:number){
     if(!Number.isFinite(seconds)||seconds<0||seconds===this.seconds)return;
     this.seconds=seconds;
-    for(const state of this.states)if(state.scale?.blockScale?.animated)this.apply(state);
+    for(const state of this.states)if(state.scale?.block?.animated||state.position?.block?.animated||state.rotation?.block?.animated)this.apply(state);
   }
   update(ratio:number,angle:number){
     const nextScale=this.scale*ratio,nextAngle=this.angle+angle;
@@ -191,17 +292,25 @@ export class ModernGestureTransforms {
     this.scale=nextScale;this.angle=nextAngle;
     for(const state of this.states)if([state.scale,state.rotation].some(r=>r?.components.some(v=>v.gesture)))this.apply(state);
   }
-  restart(){this.scale=1;this.angle=0;this.seconds=0;for(const state of this.states)this.apply(state);}
+  restart(){
+    this.scale=1;this.angle=0;this.offset=[0,0];this.resetOffset=[0,0];this.seconds=0;
+    for(const state of this.states){state.position?.signals?.restart();this.apply(state);}
+  }
   private apply(state:State){
       const t={...state.source.transform};
-      for(const field of ['scale','rotation'] as const){
+      for(const field of ['scale','rotation','position'] as const){
         const route=state[field];
         if(route){
-          const animated=route.blockScale?.sample(this.seconds);
-          t[field]=route.components.map((v,i)=>v.factor*(v.gesture?(field==='scale'?this.scale:this.angle):1)*(animated?.[i]??1)) as Triple;
+          const block=route.block?.sample(this.seconds);
+          t[field]=route.components.map((v,i)=>{
+            if(field==='scale')return v.factor*(v.gesture?this.scale:1)*(block?.[i]??1);
+            if(field==='rotation')return v.factor*(v.gesture?this.angle:1)+(block?.[i]??0)*Math.PI/180;
+            const offset=v.axis===undefined?1:this.offset[v.axis]-(v.tapReset?this.resetOffset[v.axis]:0);
+            return v.factor*offset+(block?.[i]??0);
+          }) as Triple;
         }
       }
-      if(![...t.scale,...t.rotation].every(x=>Number.isFinite(Math.fround(x))))return;
+      if(![...t.scale,...t.rotation,...t.position].every(x=>Number.isFinite(Math.fround(x))))return;
       const matrix=this.core.sceneTransform(t);
       if(matrix.every(Number.isFinite))applySourceLocalTransform(state.object,matrix);
   }

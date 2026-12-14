@@ -2,6 +2,7 @@ import {strFromU8,unzipSync} from 'fflate';
 import type {CompatibilityCore,Project,SceneNode} from './core';
 import {assetBytes} from './compiled-values';
 import {mirroredProgress} from './animation-progress';
+import {transitionLabels,transitionProgress} from './patch-signals';
 
 type Triple=[number,number,number];
 type Quad=[number,number,number,number];
@@ -127,6 +128,12 @@ function legacyBlockOutput(root:Row,tag:string,overrides:Record<string,{t:string
             result=constant(definition?.type,v?v.v:definition?.value);break;
           }
           case 'builtin.IfThenElseOperator':result=arg(fixed<boolean>(arg('1'),'bool')?'2':'3');break;
+          case 'builtin.pointPack':{
+            const channels=['1','2','3'].map(arg);
+            if(channels.some(c=>c.type!=='float'))throw Error('Expected 3 scalar inputs for a point.');
+            result={type:'vec3',animated:channels.some(c=>c.animated),sample:t=>channels.map(c=>c.sample(t)) as Triple};
+            break;
+          }
           case 'builtin.binaryScalarAddOperator':result=numOp(arg('1'),arg('2'),(a,b)=>a+b);break;
           case 'builtin.binaryScalarMulOperator':result=numOp(arg('1'),arg('2'),(a,b)=>a*b);break;
           case 'builtin.binaryScalarDivOperator': {
@@ -148,9 +155,10 @@ function legacyBlockOutput(root:Row,tag:string,overrides:Record<string,{t:string
             const definition=ports.get(input(s,'3'))!.row;
             const labels=requireOne(children(definition,'port_metadata_model'),'sampler metadata').enumOptions;
             const index=ordinal?.value;
-            if(!selection.input||ordinal?.type!==5||(index!==0&&index!==6)||labels?.[index]!==['Linear','Quadratic In-Out'][index===0?0:1])throw Error('Unknown animation curve');
+            if(!selection.input||ordinal?.type!==5||typeof index!=='number'||!Number.isInteger(index)||
+              !transitionLabels[index]||labels?.[index]!==transitionLabels[index])throw Error('Unknown animation curve');
             result={type:'vec3',animated:progress.animated,sample:seconds=>{
-              const t=progress.sample(seconds) as number,u=index===0?t:t<0.5?2*t*t:1-2*(1-t)*(1-t);
+              const u=transitionProgress(progress.sample(seconds) as number,index);
               return start.map((x,i)=>x+(end[i]-x)*u) as Triple;
             }};break;
           }
@@ -212,4 +220,7 @@ export function packagedBlockScale(project:Project,core:CompatibilityCore,instan
     return scaleFromLegacyBlock(source,tag,values);
   }catch{return;}
 }
+// The legacy Pack node carries a vector. Its destination determines the units.
+export const packagedBlockVector=packagedBlockScale;
+export type BlockVectorSignal=BlockScaleSignal;
 
