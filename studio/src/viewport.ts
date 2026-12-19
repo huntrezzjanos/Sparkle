@@ -1007,8 +1007,9 @@ export class Viewport {
       }
     }
     if(this.screenVideo){
-      this.renderer.render(this.screenVideo.scene,this.camera);
-      this.screenCanvas?.setView(true);this.screenCanvas?.draw(this.renderer);
+      this.screenCanvas?.setView(true);
+      if(this.screenCanvas)this.screenCanvas.draw(this.renderer,{scene:this.scene,camera:this.camera,plate:this.screenVideo.scene});
+      else this.renderer.render(this.screenVideo.scene,this.camera);
       return;
     }
     if(this.lighting==='recovered'&&this.classic&&!this.classicFailed&&(!this.presentation||!this.liveTracking||this.lightingDirty)){
@@ -1023,7 +1024,11 @@ export class Viewport {
     }
     const occluder=this.tinselFaceDepth;
     this.screenCanvas?.setView(this.cameraView);
-    if(!occluder){this.renderer.render(this.scene,camera);if(this.cameraView)this.screenCanvas?.draw(this.renderer);return;}
+    if(!occluder){
+      if(this.cameraView&&this.screenCanvas)this.screenCanvas.draw(this.renderer,{scene:this.scene,camera});
+      else this.renderer.render(this.scene,camera);
+      return;
+    }
     const keep=new Set<THREE.Object3D>();
     let object:THREE.Object3D|null=occluder;
     while(object){keep.add(object);object=object.parent;}

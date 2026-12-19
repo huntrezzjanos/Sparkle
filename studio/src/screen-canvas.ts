@@ -18,6 +18,7 @@ import {compiledNativeUiPreview} from './native-ui-preview';
 import {scriptTextureCycle} from './script-texture-cycle';
 import {BodyCanvas} from './body-canvas';
 import {cameraImageCrop} from './recorded-imagery';
+import {drawCompositeLayers,type ScreenWorld} from './composite-layers';
 
 type FileTextureTiling={scaleU:number;scaleV:number;offsetU:number;offsetV:number};
 
@@ -593,11 +594,9 @@ export class ScreenCanvas {
       orbit.visible=orbit.visible&&shown;screen.visible=screen.visible&&shown;
     }
   }
-  draw(renderer:THREE.WebGLRenderer){
-    if(!this.rows.length)return;
+  draw(renderer:THREE.WebGLRenderer,world?:ScreenWorld){
     for(const update of this.screenLightUpdates)update();
-    const previous=renderer.autoClear;renderer.autoClear=false;
-    try{for(const pass of this.passes)renderer.render(pass.scene,this.camera);}finally{renderer.autoClear=previous;}
+    drawCompositeLayers(renderer,this.passes,this.camera,world);
   }
   dispose(){
     this.panEvents?.abort();
