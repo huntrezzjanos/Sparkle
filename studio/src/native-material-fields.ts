@@ -10,6 +10,14 @@ const blendModes=[
 ] as const;
 const cullModes=[[0,'back','Back'],[1,'front','Front']] as const;
 
+// Spark stores a model import's material under a dependent model name.
+export function isClassicMaterial(model:string){
+  return model==='defaultMaterial'||model==='dependent_material_model';
+}
+export function isPbrMaterial(model:string){
+  return model==='metallicRoughnessPbrMaterial'||model==='dependent_metallic_roughness_p_b_r_material_model';
+}
+
 function texture(parent:HTMLElement,label:string,project:Project,owner:SceneNode,data:SourceFields,idKey:string,enabledKey:string,edit:SourceEdit,choose?:ChooseMaterialImage,target=owner){
   if(typeof data[enabledKey]!=='boolean')return;
   const options=sourceTextureChoices(project,owner);
@@ -63,8 +71,9 @@ export function materialRendering(host:HTMLElement,data:SourceFields,edit:Source
 }
 
 export function materialInputGroups(host:HTMLElement,project:Project,node:SceneNode,data:SourceFields,edit:SourceEdit,choose?:ChooseMaterialImage){
-  if(node.model!=='metallicRoughnessPbrMaterial'&&node.model!=='defaultMaterial')return;
-  if(node.model==='metallicRoughnessPbrMaterial'){
+  const classic=isClassicMaterial(node.model),pbr=isPbrMaterial(node.model);
+  if(!pbr&&!classic)return;
+  if(pbr){
     const albedo=inspectorSection(host,'Albedo');
     check(albedo,'Vertex Color',data.vertexColorEnabled,value=>edit({vertexColorEnabled:value}));
     texture(albedo,'Albedo Texture',project,node,data,'baseColorTextureName','isBaseColorTextureIdentifierEnabled',edit,choose);
@@ -75,12 +84,12 @@ export function materialInputGroups(host:HTMLElement,project:Project,node:SceneN
     texture(surface,'Metallic/Roughness Texture',project,node,data,'metallicRoughnessTextureName','isMetallicRoughnessTextureIdentifierEnabled',edit,choose);
     texture(surface,'Occlusion Texture',project,node,data,'occlusionTextureName','isOcclusionTextureIdentifierEnabled',edit,choose);
   }
-  if(node.model==='defaultMaterial'&&data.lightingEnabled===true){
+  if(classic&&data.lightingEnabled===true){
     const specular=inspectorSection(host,'Specular',data.isSpecularTextureIdentifierEnabled===true);
     texture(specular,'Specular Texture',project,node,data,'specularTextureName','isSpecularTextureIdentifierEnabled',edit,choose);
-    scalar(specular,'Smoothness',data.shininessFactor,value=>edit({shininessFactor:value}),{min:0,max:100,factor:100});
+    scalar(specular,'Smoothness',data.shininessFactor,value=>edit({shininessFactor:value}),{min:0,max:100,slider:true});
   }
-  if(node.model!=='defaultMaterial'||data.lightingEnabled){
+  if(pbr||data.lightingEnabled){
     const normal=inspectorSection(host,'Normal',data.isNormalTextureIdentifierEnabled===true);
     texture(normal,'Normal Texture',project,node,data,'normalTextureName','isNormalTextureIdentifierEnabled',edit,choose);
     scalar(normal,'Normal Scale',data.normalTextureScale,value=>edit({normalTextureScale:value}));
@@ -93,7 +102,7 @@ export function materialInputGroups(host:HTMLElement,project:Project,node:SceneN
     const environment=inspectorSection(host,'Environment',data.environmentEnabled===true);
     check(environment,'Enable Environment',data.environmentEnabled,value=>edit({environmentEnabled:value}));
   }
-  if(node.model==='defaultMaterial'){
+  if(classic){
     const alpha=inspectorSection(host,'Alpha',data.isMultiplyTextureIdentifierEnabled===true);
     check(alpha,'Invert',data.invertMultiply,value=>edit({invertMultiply:value}));
     texture(alpha,'Alpha Texture',project,node,data,'multiplyTextureName','isMultiplyTextureIdentifierEnabled',edit,choose);

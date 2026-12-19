@@ -1,0 +1,43 @@
+import {after,test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {unzipSync,strFromU8} from 'fflate';
+import {Group} from 'three';
+import {createServer} from 'vite';
+const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false,ws:false},optimizeDeps:{noDiscovery:true}});
+after(()=>server.close());
+test('Background keeps edited image coordinates in the project, fresh export, and three compiled rectangle meshes',async t=>{
+  globalThis.window??={location:{search:''}};
+  t.mock.method(globalThis,'fetch',async input=>new Response(await readFile('.'+new URL(String(input),'http://localhost').pathname)));
+  const {CompatibilityCore}=await server.ssrLoadModule('/src/core.ts');
+  const {ScreenCanvas}=await server.ssrLoadModule('/src/screen-canvas.ts');
+  const {CompiledImageTextures}=await server.ssrLoadModule('/src/compiled-image-textures.ts');
+  const core=await CompatibilityCore.load(await readFile('public/studio-core.wasm'));
+  const original=core.import(await readFile('src/artwork/templates/background.arprojpkg'),'Background.arprojpkg');
+  const mat=original.nodes.find(n=>n.name==='background_mat'&&n.model==='defaultMaterial');
+  const uv={...JSON.parse(mat.properties_json).diffuseTextureTransform,scaleU:2,scaleV:.5,offsetU:.125,offsetV:.25};
+  const edited=core.edit(original,mat.id,JSON.stringify({diffuseTextureTransform:uv}));
+  const saved=core.exportNative(edited);
+  const reopened=core.import(saved.bytes,'Background.'+saved.extension);
+  const exported=unzipSync((await core.compileEffect(reopened)).bytes);
+  const header=JSON.parse(strFromU8(exported['export.json']));
+  assert.deepEqual(exported[header.files.project],saved.bytes);
+  for(const profile of ['basic','etc','pvr']){
+    const name=header.files[profile];
+    const project=core.import(exported[name],name);
+    const image=project.nodes.find(n=>n.model==='image'&&JSON.parse(n.properties_json).materialIdentifier===mat.identifier);
+    assert.ok(image);
+    const groups=new Map(project.preview.nodes.map(n=>[n.id,new Group()]));
+    const textures=await CompiledImageTextures.load(project,core);
+    assert.deepEqual(textures.issues,[]);
+    const canvas=new ScreenCanvas(project,groups,core,undefined,textures);
+    const raw=JSON.parse(project.nodes.find(n=>n.identifier===mat.identifier&&n.model==='defaultMaterial').properties_json);
+    assert.ok(CompiledImageTextures.screenTextureIds(project).includes(raw.diffuseTextureIdentifier));
+    const row=canvas.rows.find(row=>row.owner===groups.get(image.id));
+    assert.ok(row,canvas.issues.join(', '));
+    assert.ok(row.material.map?.image.width>1,'the selected rectangle must draw the actual packaged image');
+    assert.deepEqual(Array.from(row.orbit.geometry.getAttribute('uv').array),[.125,.25,2.125,.25,.125,.75,2.125,.75]);
+    canvas.dispose();
+    textures.dispose();
+  }
+});

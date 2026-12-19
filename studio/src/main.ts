@@ -1089,6 +1089,19 @@ function renderModernPatchValues(node:SceneNode){
     if(variadic){commit(variadic);return;}
     acceptAuthoring(core.authorAsset(project,{action:'set_modern_value',document:node.document,graph,patch:node.identifier!,port:portId,value:{t:type,v:next}}));
   });
+  // Variadic number patches omit untouched constants. Expose those sockets
+  // without materializing a guessed default in the saved Spark graph.
+  const properties=JSON.parse(node.properties_json);
+  const constants=new Set<string>();
+  if(isVariadicMathTemplate(properties.templateId)&&(properties.variantInfo===0||properties.variantInfo==='float')){
+    const saved=new Set(values.map(item=>item.port));
+    for(const port of ports){
+      if(!port.input||!port.enabled||!/^\d+$/.test(port.id)||saved.has(port.id))continue;
+      constants.add(port.id);
+      values.push({port:port.id,value:{t:'double',v:undefined}});
+    }
+    values.sort((a,b)=>Number(a.port)-Number(b.port));
+  }
   for(const item of values){
     const portId=String(item.port),port=ports.find(record=>record.id===portId&&record.input);if(!port)continue;
     const value=item.value,type=value.t,payload=value.v;
@@ -1099,7 +1112,9 @@ function renderModernPatchValues(node:SceneNode){
       control.setAttribute('aria-label',port.label);control.onchange=()=>saveValue(portId,type,control.checked);section.append(control);
     }else if(type==='int'||type==='double'){
       const control=document.createElement('input');control.type='number';control.step=type==='int'?'1':'any';control.value=String(payload??'');
-      control.setAttribute('aria-label',port.label);control.onchange=()=>{if(control.value!==''&&control.validity.valid&&(type!=='int'||Number.isInteger(control.valueAsNumber)))saveValue(portId,type,control.valueAsNumber);};section.append(control);
+      if(constants.has(portId))control.placeholder=driven.has(portId)?'Connected':'Set number';
+      control.setAttribute('aria-label',constants.has(portId)?port.label+' constant':port.label);
+      control.onchange=()=>{if(control.value!==''&&control.validity.valid&&(type!=='int'||Number.isInteger(control.valueAsNumber)))saveValue(portId,type,control.valueAsNumber);};section.append(control);
     }else if(type==='string'){
       const control=document.createElement('input');control.type='text';control.value=typeof payload==='string'?payload:'';
       control.setAttribute('aria-label',port.label);control.onchange=()=>saveValue(portId,type,control.value);section.append(control);
@@ -1126,17 +1141,6 @@ function renderModernPatchValues(node:SceneNode){
       section.title='Disconnect this input to edit its saved default.';
     }
     host.append(section);
-  }
-  let properties:Record<string,unknown>={};try{properties=JSON.parse(node.properties_json) as Record<string,unknown>;}catch{}
-  if(isVariadicMathTemplate(properties.templateId)&&properties.variantInfo==='float'){
-    const saved=new Set(values.map(item=>String(item.port)));
-    for(const port of ports.filter(item=>item.input&&/^\d+$/.test(item.id)&&Number(item.id)>=3&&!saved.has(item.id))){
-      const section=document.createElement('div');section.className='transform-group';
-      const title=document.createElement('label');title.className='field-label';title.textContent=port.label;section.append(title);
-      const control=document.createElement('input');control.type='number';control.step='any';control.placeholder='Set number';control.setAttribute('aria-label',port.label+' constant');
-      control.onchange=()=>{if(control.value!==''&&control.validity.valid)saveValue(port.id,'double',control.valueAsNumber);};
-      section.append(control);host.append(section);
-    }
   }
 }
 function chooseMaterialImage(material:SceneNode,target:SceneNode,field:string,enabled:string){

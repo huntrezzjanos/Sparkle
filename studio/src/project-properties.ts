@@ -3,10 +3,13 @@ import {mainSourceScene} from './source-scene';
 import {nativeFaceCount,setNativeFaceCount} from './spark-authoring';
 import './project-properties.css';
 import {showFileSettings} from './native-file-settings';
+import {bodyManifestUpdate} from './body-ports';
 
 const sections=['Experiences','Capabilities','Compression','Licenses','File settings'] as const;
 type Section=(typeof sections)[number];
 const capabilities:Record<string,string>={
+  effectUsesBodyTracking:'Body Tracking',effectUsesBodyTracking2DKeyPoints:'Body Tracking 2D Key Points',
+  effectUsesHandTracker:'Hand Tracking',
   effectUsesTwoDimensionalText:'2D Text',effectUsesTextExtrusion:'3D Text',effectUsesAudio:'Audio',
   effectUsesComposedMaterial:'Composed Material',effectUsesFaceTracker:'Face Tracking',effectUsesFonts:'Fonts',
   effectUsesInstruction:'Instructions',effectUsesParticleSystem:'Particle System',effectUsesShaderCode:'Shader Code Asset',
@@ -111,7 +114,8 @@ export function installProjectProperties(getProject:()=>Project,getCore:()=>Comp
     const frame=el('div');frame.className='prop-frame';content.append(frame);
     const list=el('div');list.className='prop-cap-list';frame.append(list);
     const manual=names(localManifest.manuallyEnabledItemsIds);
-    const activeKeys=[...new Set([...Object.keys(localManifest).filter(k=>k.startsWith('effectUses')&&localManifest[k]===true),...manual])];
+    const effective:Record<string,unknown>={...localManifest,...bodyManifestUpdate(project)?.fields};
+    const activeKeys=[...new Set([...Object.keys(effective).filter(k=>k.startsWith('effectUses')&&effective[k]===true),...manual])];
     if(!activeKeys.includes('effectUsesFaceTracker')&&nativeFaceCount(project)>0)activeKeys.push('effectUsesFaceTracker');
     for(const key of activeKeys){
       if(key==='effectUsesAutomaticInstructions'||key==='effectUsesDynamicInstructions')continue;

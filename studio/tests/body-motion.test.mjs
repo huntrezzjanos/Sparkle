@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {createServer} from 'vite';
 import {Group} from 'three';
 import {makeDanceProject} from './fixtures/dance-project.mjs';
-import {unzipSync,strFromU8} from 'fflate';
+import {unzipSync,zipSync,strToU8,strFromU8} from 'fflate';
 
 const server=await createServer({configFile:false,server:{middlewareMode:true,hmr:false},optimizeDeps:{noDiscovery:true}});
 after(()=>server.close());
@@ -93,6 +93,7 @@ test('frame stepping, direct seek and replay agree on the recorded dancer',()=>{
 
 async function authorMotion(split){
   const {CompatibilityCore}=await server.ssrLoadModule('/src/core.ts');
+  const {mainSourceScene}=await server.ssrLoadModule('/src/source-scene.ts');
   const {newSparkDocument}=await server.ssrLoadModule('/src/spark-authoring.ts');
   const {currentPatchProgram}=await server.ssrLoadModule('/src/current-patch-program.ts');
   const {insertPatch,connectVariadicMathInput,setVariadicMathValue}=await server.ssrLoadModule('/src/variadic-patch-authoring.ts');
@@ -103,6 +104,11 @@ async function authorMotion(split){
   const start=split?core.import(await readFile(split),'separate.arprojpkg'):newSparkDocument(core);
   const doc=split?Object.keys(start.source_documents).find(k=>k.endsWith('.patches')):'main.json';
   const vp=p=>currentPatchProgram(p,doc);
+  const manifest=p=>JSON.parse(mainSourceScene(p).manifest.properties_json);
+  const reopen=p=>{
+    const saved=core.exportNative(p);
+    return core.import(saved.bytes,'Saved.'+saved.extension);
+  };
   let project=start,graph=vp(start).graphs[0]?.identifier??'';
   assert.equal(preferredMotion(start),undefined);
   if(split)assert.equal(graph,'');
@@ -118,6 +124,7 @@ async function authorMotion(split){
     assert.equal(preferredMotion(project),'body');
   }
   assert.equal(vp(start).graphs.length,split?0:1);
+  assert.deepEqual(manifest(reopen(project)),manifest(start),'unconnected patches alone do not enable tracking');
   assert.throws(()=>insertPatch(core,project,doc,'','builtin.bodyFinder',[0,0]),/already has patch data/);
   const wire=(a,b)=>connectVariadicMathInput(core,project,doc,graph,{fromPatch:ids[a],fromPort:'100',toPatch:ids[b],toPort:'1'});
   assert.throws(()=>wire(0,2),/compatible/);
@@ -135,8 +142,10 @@ async function authorMotion(split){
   const changed=choose(1);
   assert.deepEqual(wrist(changed),[-30,325]);
   assert.deepEqual(wrist(project),[228,383]);
-  const saved=core.exportNative(changed);
-  const opened=core.import(saved.bytes,'Saved.'+saved.extension);
+  const opened=reopen(changed);
+  assert.deepEqual(manifest(opened),{...manifest(start),effectUsesBodyTracking:true,effectUsesBodyTracking2DKeyPoints:true,bodyTrackingMinVersion:137});
+  assert.deepEqual(manifest(reopen(opened)),manifest(opened));
+  assert.deepEqual(manifest(reopen(start)),manifest(start),'saving a later state does not mutate undo history');
   assert.deepEqual(values(opened),values(changed));
   assert.equal(preferredMotion(opened),'body');
   assert.equal(vp(opened).connections.length,3);
@@ -177,7 +186,7 @@ test('a body project exports moving attachments through all device profiles, ind
     for(const profile of ['basic','pvr','etc']){
       const file=header.files[profile],pack=unzipSync(files[file]);
       const caps=decode(pack['manifest.json']).capabilities;
-      assert.equal(caps.find(r=>r.name==='bodyTracking').config.minVersion,101);
+      assert.equal(caps.find(r=>r.name==='bodyTracking').config.minVersion,137);
       assert(caps.some(r=>r.name==='bodyTracking2DKeyPoints'));
       const rows=decode(pack['main.json']).children.find(n=>n.modelName==='components').children;
       const ids=landmarkRoutes(rows,{width:390,height:844}).map(r=>r.id);
@@ -214,6 +223,16 @@ test('a body project exports moving attachments through all device profiles, ind
     }
   }
   await check(base,0,false);
+  const spare=vp=>{
+    const id='template_patch_model:1-'+crypto.randomUUID();
+    vp.graphs[0].subpatches.push(id);
+    vp.patches.push({identifier:id,modelName:'template_patch_model',name:'Multiply',position:[40,120],
+      templateId:'builtin.variadicMathMul',variantInfo:0,variadicInfo:{input:2},values:[]});
+  };
+  await check(edit(vp=>{
+    spare(vp);
+    for(const patch of vp.patches)if(patch.variantInfo===0)patch.variantInfo='float';
+  }),0,false);
   await check(edit(vp=>{
     for(const q of vp.patches){
       if(q.templateId==='builtin.bodySelect')q.values=[{port:'2',value:{t:'int',v:1}}];
@@ -221,6 +240,8 @@ test('a body project exports moving attachments through all device profiles, ind
     }
   }),1,true);
   for(const mutate of [
+    vp=>{spare(vp);vp.patches.at(-1).templateId='builtin.unknown';},
+    vp=>{spare(vp);vp.connections.push({...vp.connections[0],toPatch:vp.patches.at(-1).identifier});},
     vp=>vp.patches.find(p=>p.templateId==='builtin.bodySelect').values.push({port:'2',value:{t:'int',v:-1}}),
     vp=>vp.connections.push(vp.connections[0]),
     vp=>vp.connections[2].fromPort='103',
@@ -228,6 +249,32 @@ test('a body project exports moving attachments through all device profiles, ind
     vp=>vp.connections[2].fromPatch=vp.connections[2].toPatch
   ])assert.equal(await compileLandmarks(core,edit(mutate)),undefined);
 });
+test('compiling an older body graph repairs its embedded source and profiles without rewriting the input',async()=>{
+  const {CompatibilityCore}=await server.ssrLoadModule('/src/core.ts');
+  const core=await CompatibilityCore.load(await readFile('public/studio-core.wasm'));
+  const decode=bytes=>JSON.parse(strFromU8(bytes));
+  const entries=unzipSync(await makeDanceProject(server,core));
+  const root=decode(entries['main.json']);
+  const manifest=document=>document.children.find(child=>child.modelName==='manifest');
+  Object.assign(manifest(root),{bodyTrackingMinVersion:101,effectUsesBodyTracking:false,effectUsesBodyTracking2DKeyPoints:false});
+  entries['main.json']=strToU8(JSON.stringify(root));
+  const project=core.import(zipSync(entries),'Earlier.arproj');
+  const exported=unzipSync((await core.compileEffect(project)).bytes);
+  const header=decode(exported['export.json']);
+  const editable=unzipSync(exported[header.files.project]);
+  const embedded=Object.keys(editable).find(name=>name.endsWith('.arproj'));
+  const repaired=manifest(decode(unzipSync(editable[embedded])['main.json']));
+  assert.equal(repaired.bodyTrackingMinVersion,137);
+  assert.equal(repaired.effectUsesBodyTracking,true);
+  assert.equal(repaired.effectUsesBodyTracking2DKeyPoints,true);
+  for(const profile of ['basic','pvr','etc']){
+    const capabilities=decode(unzipSync(exported[header.files[profile]])['manifest.json']).capabilities;
+    assert.equal(capabilities.find(entry=>entry.name==='bodyTracking').config.minVersion,137);
+    assert.ok(capabilities.some(entry=>entry.name==='bodyTracking2DKeyPoints'));
+  }
+  assert.deepEqual(unzipSync(core.exportNative(project).bytes)['main.json'],entries['main.json']);
+});
+
 test('saved Unpack, arithmetic, Pack and 3D Position drive both sides after a native save and reopen',async()=>{
   const {CompatibilityCore}=await server.ssrLoadModule('/src/core.ts');
   const {bodyPositions}=await server.ssrLoadModule('/src/body-position.ts');

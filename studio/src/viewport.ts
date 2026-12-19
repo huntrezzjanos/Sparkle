@@ -1496,7 +1496,8 @@ export class Viewport {
     this.recordedHands=[];
     try{this.cameraClipping=projectCameraClipping(project);}catch(error){status.errors.push(error instanceof Error?error.message:String(error));}
     if(compiledDocument){
-      if(retouchInputs.length||Object.values(project.preview.materials).some(m=>Object.keys(m.image_textures??{}).length)){
+      if(retouchInputs.length||CompiledImageTextures.screenTextureIds(project).length||
+         Object.values(project.preview.materials).some(m=>Object.keys(m.image_textures??{}).length)){
         status.loading=true;this.onStatus({...status});
         try{
           const images=await CompiledImageTextures.load(project,this.core!,retouchInputs.map(surface=>surface.texture));

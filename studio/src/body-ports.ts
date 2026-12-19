@@ -1,5 +1,7 @@
 import type {Project,SceneNode} from './core';
 import {currentPatchProgram} from './current-patch-program';
+import {patchProgramOwner} from './patch-program-owner';
+import {mainSourceScene} from './source-scene';
 
 // Port numbers and types in the Lenslist workshop's saved builtin patches.
 // The original port tags are stored as decimal strings in Patches V2.
@@ -133,6 +135,34 @@ function bindingsFor(project:Project,graphKey:string){
 }
 export function bodyWidths(project:Project,graphKey:string){
   return new Map(bindingsFor(project,graphKey).map(({key,op})=>[key,op==='builtin.bodyFinder'?1:2]));
+}
+
+// v181 Studio's capability updater (0x3bedcf0) writes minimum 137 for
+// body tracking with 2D keypoints, 101 for plain body tracking. The
+// Lenslist v136/v137 projects both store 137. Preview clips never opt in.
+const jointTrackingMinimum=137;
+export function bodyManifestUpdate(project:Project,forCompilation=false){
+  if(!forCompilation&&!project.edits.length)return;
+  if(project.preview.compiled_document||!project.nodes.some(n=>
+    n.model==='template_patch_model'&&n.properties_json.includes('builtin.bodyFinder')))return;
+  const root=mainSourceScene(project);
+  if(!root?.manifest)return;
+  const fields=JSON.parse(root.manifest.properties_json);
+  const minimum=fields.bodyTrackingMinVersion;
+  if(minimum!=null&&(!Number.isSafeInteger(minimum)||minimum<0))return;
+  if(fields.effectUsesBodyTracking===true&&fields.effectUsesBodyTracking2DKeyPoints===true&&minimum>=jointTrackingMinimum)return;
+  const scope=patchProgramOwner(project,root.owner);
+  if(!scope||!Array.isArray(scope.program.graphs))return;
+  if(!forCompilation&&!project.edits.some(edit=>edit.document===scope.document&&edit.pointer===''&&
+    typeof edit.properties_json==='string'&&edit.properties_json.includes('"visual_programming"')))return;
+  for(const graph of scope.program.graphs){
+    if(graph?.modelName!=='patch_graph'||typeof graph.identifier!=='string')continue;
+    const key=scope.document+'#/visual_programming@'+graph.identifier;
+    if(bindingsFor(project,key).some(binding=>jointPorts.has(binding.op))){
+      return {manifest:root.manifest,fields:{effectUsesBodyTracking:true,effectUsesBodyTracking2DKeyPoints:true,
+        bodyTrackingMinVersion:Math.max(minimum??0,jointTrackingMinimum)}};
+    }
+  }
 }
 export function bodyReadouts(project:Project,graphKey:string,points:readonly number[],width:number,height:number){
   const values=new Map<string,number[]>();

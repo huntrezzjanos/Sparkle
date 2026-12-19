@@ -6,7 +6,7 @@ import {transformPort} from './transform-ports';
 import {landmarkPorts,landmarkRoutes,type Component,type Link} from './compiled-landmarks';
 import {writeSparkExport} from './spark-export-zip.mjs';
 import {compileDeclarationScene} from './declaration-scene';
-import {jointPorts} from './body-ports';
+import {bodyManifestUpdate,jointPorts} from './body-ports';
 
 type Row=Record<string,any>;
 const list=(v:unknown):v is Row[]=>Array.isArray(v)&&v.every(x=>x&&typeof x==='object'&&!Array.isArray(x));
@@ -129,8 +129,8 @@ function lower(project:Project,scene:string,program:Row){
         valid(port==='100'&&[14,'vec3'].includes(p.variantInfo)&&values.every(v=>['1','2','3'].includes(String(v.port))));
         emit(id,'pointPack',['x','y','z'].map((n,i)=>arg(p,i+1,id,n,1)));result=link(id,'point');
       }else{
-        valid(math.has(op)&&port==='100'&&p.variadicInfo?.input===2&&[0,5].includes(p.variantInfo)&&values.every(v=>['1','2'].includes(String(v.port))));
-        const width=p.variantInfo===0?1:3;
+        valid(math.has(op)&&port==='100'&&p.variadicInfo?.input===2&&[0,'float',5,'vec3'].includes(p.variantInfo)&&values.every(v=>['1','2'].includes(String(v.port))));
+        const width=p.variantInfo===0||p.variantInfo==='float'?1:3;
         emit(id,op.slice(8),[1,2].map(i=>arg(p,i,id,'value'+i,width)),{inputsCount:2});
         result=link(id,'output');capabilities.add('variadicMath');
       }
@@ -152,7 +152,10 @@ function lower(project:Project,scene:string,program:Row){
     }
     targets.add(target);used.add(p);
   }
-  valid(targets.size&&used.size===patches.length&&usedEdges.size===connections.length);
+  // Every wire must be accounted for. Isolated arithmetic cards have no
+  // side effects and remain editable in the embedded source.
+  valid(targets.size&&usedEdges.size===connections.length);
+  valid(patches.every(p=>used.has(p)||p.modelName==='template_patch_model'&&math.has(p.templateId)));
   const routes=landmarkRoutes(rows,body?{width:0,height:0}:undefined);
   valid(routes.length===targets.size&&routes.every(r=>targets.has(key(r.id,r.field))));
   return {rows,body,capabilities,objects:new Set([...trackers,...routes.map(r=>r.id)])};
@@ -160,14 +163,16 @@ function lower(project:Project,scene:string,program:Row){
 
 export async function compileLandmarks(core:CompatibilityCore,project:Project):Promise<NativeSparkExport|undefined>{
   const root=mainSourceScene(project);
-  if(!root||![171,181].includes(root.version)||!JSON.parse(root.owner.properties_json).usingPatchesV2)return;
+  if(!root||![171,178,181].includes(root.version)||!JSON.parse(root.owner.properties_json).usingPatchesV2)return;
   const scope=patchProgramOwner(project,root.owner);
   if(!scope)return;
   const {program,document}=scope;
   let graph:ReturnType<typeof lower>;
   try{graph=lower(project,root.scene.document,program);}catch{return;}
-  const source=core.exportNative(project);
-  const settings=root.manifest&&JSON.parse(root.manifest.properties_json);
+  if(root.version===178&&!graph.body)return;
+  const update=graph.body&&bodyManifestUpdate(project,true);
+  const source=core.exportNative(update?core.edit(project,update.manifest.id,JSON.stringify(update.fields)):project);
+  const settings=update?update.fields:root.manifest&&JSON.parse(root.manifest.properties_json);
   if(graph.body&&settings?.bodyTrackingMinVersion!=null&&(!Number.isSafeInteger(settings.bodyTrackingMinVersion)||settings.bodyTrackingMinVersion<0))return;
   let compiled:NativeSparkExport|undefined;
   if(project.nodes.some(n=>n.model==='script_patch_read_variable_model')){

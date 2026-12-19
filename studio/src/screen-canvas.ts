@@ -13,7 +13,7 @@ import {sourceLayouts} from './native-layout-tree';
 import {drawSourceText} from './native-layout-text';
 import {screenFrameForCanvas} from './native-canvas-size';
 import {PersonMatteRenderer} from './person-matte-renderer';
-import type {CompiledImageTextures} from './compiled-image-textures';
+import {applyAuthoredDiffuse,type CompiledImageTextures} from './compiled-image-textures';
 import {compiledNativeUiPreview} from './native-ui-preview';
 import {scriptTextureCycle} from './script-texture-cycle';
 import {BodyCanvas} from './body-canvas';
@@ -117,7 +117,10 @@ export class ScreenCanvas {
           // Read their original compiled slots directly for a screen image.
           const sampled=raw?.diffuseTextureTransform,maskTransform=raw?.multiplyTextureTransform;
           const identity=(t:Record<string,unknown>|undefined)=>t?.modelName==='textureTransform'&&
-            (t.scaleU??1)===1&&(t.scaleV??1)===1&&(t.offsetU??0)===0&&(t.offsetV??0)===0&&(t.rotation??0)===0;
+            (t.scaleU??t.scaleX??1)===1&&(t.scaleV??t.scaleY??1)===1&&(t.offsetU??t.offsetX??0)===0&&(t.offsetV??t.offsetY??0)===0&&(t.rotation??0)===0;
+          const tiling=sampled?.modelName==='textureTransform'&&!sampled.rotation?{
+            scaleU:sampled.scaleU??sampled.scaleX??1,scaleV:sampled.scaleV??sampled.scaleY??1,
+            offsetU:sampled.offsetU??sampled.offsetX??0,offsetV:sampled.offsetV??sampled.offsetY??0}:undefined;
           const legacyStaticCamera=diffuse?.model==='cameraTexture'&&!graph?.hasDiffuseMaterial(r.materialIdentifier)&&
             raw?.lightingParams?.diffuseReflectance===0xffffffff&&raw.lightingParams.emissionIntensity===0xff000000;
           const maskBinding=raw?.multiplyTextureIdentifier??raw?.multiplyTextureName;
@@ -126,13 +129,14 @@ export class ScreenCanvas {
             (legacyStaticCamera||(raw.shadingParams?.diffuseFactor===0xffffffff&&raw.shadingParams.emissiveFactor===0xff000000))&&
             !raw.emissiveTextureIdentifier&&!raw.normalTextureIdentifier&&!raw.environmentTextureIdentifier&&
             !raw.specularTextureIdentifier&&!raw.alphaTest&&(raw.opacity===undefined||Number.isFinite(raw.opacity))&&
-            identity(sampled)&&(!maskBinding||identity(maskTransform))){
+            (diffuse.model==='texture'?tiling&&Object.values(tiling).every(Number.isFinite):identity(sampled))&&(!maskBinding||identity(maskTransform))){
             const camera=diffuse.model==='cameraTexture';
             const mask=records.get(maskBinding);
             const seg=mask?.model==='segmentationTexture'&&JSON.parse(mask.properties_json);
             if(maskBinding&&(!camera||!seg||!['alphaOnly','invertAlphaOnly'].includes(raw.multiplyMode)||
               !Number.isFinite(seg.edgeSoftness)||!Number.isFinite(seg.dilationKernelWidth)))throw Error('Unsupported compiled screen mask.');
-            let map=camera?null:compiledImages?.paintSampler(diffuse.identifier!).texture;
+            const sampler=camera?undefined:compiledImages?.paintSampler(diffuse.identifier!);
+            let map=sampler?.texture??null;
             if(!camera&&!map)throw Error('Missing compiled screen image.');
             // Basic screen materials lack the mesh shader's RGB decoder.
             // Decode straight-alpha sRGB images before filtering, like the
@@ -146,10 +150,12 @@ export class ScreenCanvas {
             }
             const material=new THREE.MeshBasicMaterial({map:map??null,opacity:raw.opacity??raw.transparency??1,transparent:raw.blendMode==='alpha',depthWrite:false,
               depthTest:false,toneMapped:false,side:THREE.DoubleSide});
+            // A premultiplied image needs its native color decode before alpha blending.
+            if(map&&sampler&&(sampler.decodeMode===1||sampler.decodeMode===3))applyAuthoredDiffuse(material,map,sampler.decodeMode);
             if(camera)this.byCamera.push(material);
             if(seg)this.masks.set(material,{softness:seg.edgeSoftness,dilation:seg.dilationKernelWidth,
               invert:raw.invertMultiply===true||raw.multiplyMode==='invertAlphaOnly'});
-            this.addRectangle(group,layout,material,camera,undefined,false,origin,map?{scaleU:1,scaleV:1,offsetU:0,offsetV:0}:undefined);
+            this.addRectangle(group,layout,material,camera,undefined,false,origin,map?tiling:undefined);
             continue;
           }
           const shading=raw?.shadingParams;
@@ -446,7 +452,7 @@ export class ScreenCanvas {
     const sampler:[number,number,number]=[texture.filter===0||texture.filter==='nearest'?0:1,
       wrap(texture.sWrapMode??texture.uWrapMode),wrap(texture.tWrapMode??texture.vWrapMode)];
     const scale=[uv?.scaleU??uv?.scaleX??1,uv?.scaleV??uv?.scaleY??1];
-    const offset=[uv?.offsetU??0,uv?.offsetV??0];
+    const offset=[uv?.offsetU??uv?.offsetX??0,uv?.offsetV??uv?.offsetY??0];
     if(typeof key!=='string'||!/\.(png|jpe?g|ktx)$/i.test(key)||
       ![undefined,0,1,'nearest','bilinear'].includes(texture.filter)||sampler.some(v=>v<0)||
       ![undefined,0,'linear'].includes(texture.colorEncoding)||![undefined,0,'none'].includes(texture.coordMapping)||

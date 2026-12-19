@@ -34,15 +34,15 @@ function decodeDiffuseSample(shader:SurfaceShader,mode:number){
  shader.fragmentShader='uniform int sparkImageDiffuseMode;\n'+shader.fragmentShader.replace('#include <map_fragment>',
   'diffuseColor*=sparkTextureColor(texture2D(map,vMapUv),sparkImageDiffuseMode);');
 }
-export function applyAuthoredDiffuse(material:THREE.MeshBasicMaterial,texture:THREE.Texture){
+export function applyAuthoredDiffuse(material:THREE.MeshBasicMaterial,texture:THREE.Texture,decodeMode:number=texture.userData.sparkDiffuseMode){
  const before=material.onBeforeCompile,key=material.customProgramCacheKey();
  material.map=texture;
  material.onBeforeCompile=(shader,renderer)=>{
   before.call(material,shader,renderer);
   shader.fragmentShader=sparkTextureColorGLSL+'\n'+shader.fragmentShader;
-  decodeDiffuseSample(shader,texture.userData.sparkDiffuseMode);
+  decodeDiffuseSample(shader,decodeMode);
  };
- material.customProgramCacheKey=()=>key+'|spark-authored-image:'+texture.userData.sparkDiffuseMode;
+ material.customProgramCacheKey=()=>key+'|spark-authored-image:'+decodeMode;
  material.needsUpdate=true;
 }
 export function premultiplyRgba8(rgba:Uint8Array):void {
@@ -90,10 +90,29 @@ export class CompiledImageTextures {
  readonly issues:string[]=[];
  private constructor(private project:Project,private core:CompatibilityCore){}
  get size(){return this.resources.size;}
+ static screenTextureIds(project:Project):string[]{
+  const document=project.preview.compiled_document;
+  if(!document)return [];
+  const materials=new Set<string>(),files=new Set<string>();
+  const records=project.nodes.filter(node=>node.document===document);
+  for(const node of records){
+   if(node.model==='image')materials.add(JSON.parse(node.properties_json).materialIdentifier);
+   if(node.model==='texture'&&node.identifier)files.add(node.identifier);
+  }
+  const used=new Set<string>();
+  for(const node of records){
+   if(node.model!=='defaultMaterial'||!node.identifier||!materials.has(node.identifier))continue;
+   const fields=JSON.parse(node.properties_json);
+   const id=fields.diffuseTextureIdentifier??fields.diffuseTextureName;
+   if(files.has(id))used.add(id);
+  }
+  return [...used];
+ }
  static async load(project:Project,core:CompatibilityCore,additionalIds:readonly string[]=[]):Promise<CompiledImageTextures> {
   const owner=new CompiledImageTextures(project,core),doc=project.preview.compiled_document,graph=doc&&project.compiled_scenes?.[doc];
   if(!graph||!project.package)throw new Error('Compiled image textures require their preserved package');
-  const ids=[...new Set([...Object.values(project.preview.materials).flatMap(m=>Object.values(m.image_textures??{}).map(t=>t.texture_id)),...additionalIds])];
+  const meshTextures=Object.values(project.preview.materials).flatMap(m=>Object.values(m.image_textures??{}).map(t=>t.texture_id));
+  const ids=[...new Set([...meshTextures,...CompiledImageTextures.screenTextureIds(project),...additionalIds])];
   const defaults=core.compiledTextureDefaults(),readers=new Map<string,CompiledFields>();
   let total=0;
   for(const id of ids){

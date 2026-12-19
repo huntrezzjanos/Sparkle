@@ -1,4 +1,5 @@
 import {publicAsset} from './public-asset';
+import {bodyManifestUpdate} from './body-ports';
 import {withImageCollections} from './source-scene';
 import {projectAuthoredPbrFaceImages} from './authored-pbr-face-image';
 import {recoverCompiledMultiplyMaterials,recoverCompiledPbrSurfaces} from './compiled-material-recovery';
@@ -230,6 +231,8 @@ export class CompatibilityCore {
   }
   exportNative(project:Project,reference?:Uint8Array):NativeSparkExport{
     type Encoded={extension:NativeSparkExtension;sha256:string;data_hex:string};
+    const body=bodyManifestUpdate(project);
+    if(body)project=this.edit(project,body.manifest.id,JSON.stringify(body.fields));
     const source=new TextEncoder().encode(JSON.stringify(project));
     const result=reference?this.callReference<Encoded>(source,reference):this.call<Encoded>('compat_export_native',source);
     return this.decodeNativeExport(result);
@@ -255,6 +258,11 @@ export class CompatibilityCore {
     }
     try{return await this.compileOriginal(project);}
     catch(error){
+      if(error instanceof Error&&error.message==='Non-default diffuseTextureTransform requires a verified texture transform conversion.'){
+        const {compileTiledRectangles}=await import('./rectangle-texture-export');
+        const result=await compileTiledRectangles(this,project);
+        if(result)return result;
+      }
       if(error instanceof Error&&/^Custom patch asset .+\.arp failed its saved hash check\./i.test(error.message)){
         const {compileJsonPatchExport}=await import('./detached-shader-export');
         const output=await compileJsonPatchExport(this,project);
@@ -292,6 +300,9 @@ export class CompatibilityCore {
           const animated=await compileQuickAnimation(this,project);
           if(animated)return animated;
         }
+      }
+      if(!project.preview.compiled_document&&project.source_extension!=='arexport'&&
+          project.nodes.some(n=>n.model==='consumer_patch_model')&&project.versions.some(v=>[171,178,181].includes(v))){
         const {compileLandmarks}=await import('./landmark-export');
         const moving=await compileLandmarks(this,project);
         if(moving)return moving;

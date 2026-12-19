@@ -4,7 +4,7 @@ import {sourceBlendOrdinal} from './material-blend';
 import {sectionReferences,sourceSectionOwner,sourceTextureChoices} from './material-textures';
 import {addChooseImageButton,type ChooseMaterialImage} from './material-image-source';
 
-import {paintAndBlendFields,materialInputGroups,materialRendering,materialTiling,shaderAssetFields} from './native-material-fields';
+import {isClassicMaterial,isPbrMaterial,paintAndBlendFields,materialInputGroups,materialRendering,materialTiling,shaderAssetFields} from './native-material-fields';
 import {beginInspectorDraw,inspectorSection} from './source-inspector-fields';
 
 type Fields = Record<string,unknown>;
@@ -134,13 +134,14 @@ export function renderMaterialSettings(host:HTMLElement,project:Project,node:Sce
   }
   if(!material)return;
   const properties=props(node);
-  if(!compiled&&node.model==='defaultMaterial'&&typeof properties.lightingEnabled==='boolean'){
+  const classic=isClassicMaterial(node.model),pbr=isPbrMaterial(node.model);
+  if(!compiled&&classic&&typeof properties.lightingEnabled==='boolean'){
     const type=document.createElement('select');type.setAttribute('aria-label','Shader Type');
     type.add(new Option('Standard','standard'));type.add(new Option('Flat','flat'));
     type.value=properties.lightingEnabled?'standard':'flat';
     type.onchange=()=>edit(node,{lightingEnabled:type.value==='standard'});
     row(host,'Shader Type',type);
-  }else if(!compiled&&node.model==='metallicRoughnessPbrMaterial'){
+  }else if(!compiled&&pbr){
     const label=document.createElement('output');label.value='Physically-Based';row(host,'Shader Type',label);
   }
   const shader=section(host,'Shader Properties');
@@ -149,7 +150,7 @@ export function renderMaterialSettings(host:HTMLElement,project:Project,node:Sce
   try{materialColorEdit(material,properties,color.value,compiled);}
   catch(error){color.disabled=true;color.title=error instanceof Error?error.message:String(error);}
   color.onchange=()=>edit(node,materialColorEdit(material,properties,color.value,compiled));row(shader,'Base Color',color);
-  if(!compiled&&node.model==='defaultMaterial'&&typeof properties.isDiffuseTextureIdentifierEnabled==='boolean'){
+  if(!compiled&&classic&&typeof properties.isDiffuseTextureIdentifierEnabled==='boolean'){
     const textures=sourceTextureChoices(project,node);
     const select=document.createElement('select');
     select.setAttribute('aria-label','Diffuse texture');select.add(new Option('None',''));
@@ -172,7 +173,7 @@ export function renderMaterialSettings(host:HTMLElement,project:Project,node:Sce
     row(shader,'Diffuse Texture',select);
     addChooseImageButton(select,'Diffuse Texture',choose&&(()=>choose(node,node,'diffuseTextureName','isDiffuseTextureIdentifierEnabled')));
   }
-  if(material.kind==='pbr'&&(compiled||node.model!=='metallicRoughnessPbrMaterial'))for(const [key,label,value] of [
+  if(material.kind==='pbr'&&(compiled||!pbr))for(const [key,label,value] of [
     ['metallicFactor','Metallic',material.metallic],['roughnessFactor','Roughness',material.roughness]] as const){
     const input=document.createElement('input');input.type='number';input.min='0';input.max='1';input.step='any';input.value=String(value);input.setAttribute('aria-label',label);
     input.onchange=()=>{if(input.value!==''&&input.validity.valid)edit(node,{[key]:input.valueAsNumber});};row(shader,label,input);
@@ -181,7 +182,7 @@ export function renderMaterialSettings(host:HTMLElement,project:Project,node:Sce
     materialInputGroups(shader,project,node,properties,values=>edit(node,values),choose);
     materialTiling(host,properties,material.kind==='pbr'?'baseColorTextureTransform':'diffuseTextureTransform',values=>edit(node,values));
   }
-  if(!['defaultMaterial','dependent_material_model','metallicRoughnessPbrMaterial','dependent_metallic_roughness_p_b_r_material_model'].includes(node.model))return;
+  if(!classic&&!pbr)return;
   const settings=section(host,'Render Options');
   const blend=document.createElement('select');blend.setAttribute('aria-label','Blend Mode');
   const current=typeof properties.blendMode==='string'?properties.blendMode:material.blend_mode;
