@@ -6,6 +6,9 @@ import {PaintCamera} from './paint-camera';
 import {writesWindowDepthBeforeHardware} from './window-depth-pass';
 import {publicAsset} from './public-asset';
 import {ScreenCanvas} from './screen-canvas';
+import {ImageAntialias} from './image-antialias';
+import {sourceAntialias} from './scene-antialias';
+import {compiledAntialias} from './compiled-antialias';
 import type {BodyTrack} from './simulation-motion';
 import {bodyPositions} from './body-position';
 import {compiledBodyPositions} from './compiled-body';
@@ -45,7 +48,7 @@ import {TrackedImagery} from './tracked-imagery';
 import {cameraImageCrop} from './recorded-imagery';
 import type {Calibration} from './studio-recording';
 import {RecordedImagery} from './recorded-imagery';
-import {FaceExtraction,extractionSource,identityDiffuseTransform} from './face-extraction';
+import {FaceExtraction,extractionSource,identityDiffuseTransform,faceSlotUv,bindFaceSlotUv} from './face-extraction';
 import {sparkPbrVertexColorEnabled} from './material-vertex-color.mjs';
 import {EnvironmentRuntime} from './environment-runtime';
 import {ClassicGazeRuntime} from './classic-gaze-runtime';
@@ -149,6 +152,7 @@ export class Viewport {
   renderedFrames=0;
   private objects=new THREE.Group();
   private screenCanvas?:ScreenCanvas;
+  private finalAntialias?:ImageAntialias;
   private feedback?:ElementFeedback;
   private studioLights=new THREE.Group();
   private sourceLights=new Set<THREE.Light>();
@@ -828,22 +832,31 @@ export class Viewport {
   }
   /** A source face may feed a different face, mesh or plane material. Register
    * only exact face-image IDs; packaged texture roles use their own loader. */
-  private recordFaceExtractionBindings(material:THREE.Material,source:PreviewMaterial,nodeName:string,status:RenderStatus){
+  private recordFaceExtractionBindings(project:Project,material:THREE.Material,source:PreviewMaterial,nodeName:string,status:RenderStatus){
     if(source.kind==='color_paint')return;
     const base=this.materialBases.get(material)??material;
     const recovered=this.materialPairs.get(base);
+    const owner=project.nodes.find(n=>n.id===source.source_node_id);
+    const props=owner&&JSON.parse(owner.properties_json);
+    const id=source.diffuse_texture_id;
+    const authoredPair=!project.preview.compiled_document&&id?.startsWith('image_sourced_texture_model:')&&
+      props?.lightingEnabled===true&&props.isDiffuseTextureIdentifierEnabled===true&&props.diffuseTextureName===id&&
+      props.emissiveEnabled===true&&props.isEmissiveTextureIdentifierEnabled===true&&props.emissiveTextureName===id;
+    const emission=authoredPair?id:source.emissive_face_texture_id;
     for(const [role,textureId] of [
-      ['diffuse',source.diffuse_texture_id],['emissive',source.emissive_face_texture_id],
+      ['diffuse',source.diffuse_texture_id],['emissive',emission],
     ] as const){
       if(!textureId?.startsWith('image_sourced_texture_model:'))continue;
       const hostMap=base instanceof THREE.MeshBasicMaterial||base instanceof THREE.MeshPhongMaterial||base instanceof THREE.MeshStandardMaterial;
       const hostEmission=base instanceof THREE.MeshPhongMaterial||base instanceof THREE.MeshStandardMaterial;
-      if(!identityDiffuseTransform(source)||!hostMap||(role==='emissive'&&!hostEmission)||!this.extractions.has(textureId)||
+      const uv=id===emission&&props&&faceSlotUv(props[role+'TextureTransform']);
+      if((!uv&&!identityDiffuseTransform(source))||!hostMap||(role==='emissive'&&!hostEmission)||!this.extractions.has(textureId)||
         (role==='diffuse'&&recovered&&recovered.userData.sparkDiffuseTextureId!==textureId)){
         status.errors.push(`${nodeName}: ${role} face texture binding is not supported by the recorded extraction adapter.`);
         continue;
       }
       if(this.extractionMaterials.some(item=>item.material===base&&item.role===role&&item.textureId===textureId))continue;
+      if(uv)bindFaceSlotUv(base,role,uv);
       this.extractionMaterials.push({material:base as THREE.MeshBasicMaterial|THREE.MeshPhongMaterial|THREE.MeshStandardMaterial,
         recovered:role==='diffuse'||recovered?.userData.sparkEmissiveTextureId===textureId?recovered:undefined,textureId,role});
     }
@@ -958,6 +971,10 @@ export class Viewport {
   }
   /** Also used by deterministic frame capture; update saved lights after pose/camera changes. */
   renderFrame(){
+    this.renderContents();
+    if(this.cameraView)this.finalAntialias?.draw(this.renderer);
+  }
+  private renderContents(){
     this.instructions.sample(this.simulatorTimeSeconds);
     this.renderedFrames++;
     this.screenCanvas?.step(this.patchClockSeconds,this.eyelidTransforms?.blinkCount);
@@ -1063,6 +1080,7 @@ export class Viewport {
     }
   }
   private clear(){
+    this.finalAntialias?.dispose();this.finalAntialias=undefined;
     for(const rig of this.trackedBlocks.splice(0))rig.dispose();
     this.clearGuideWire();
     this.simulatorTimeSeconds=undefined;this.particleSimulatorTimeSeconds=undefined;
@@ -1403,6 +1421,8 @@ export class Viewport {
     }
     if(this.framedDocument!==documentIdentity&&this.motionActive)this.resetMotion();
     const generation=++this.generation;this.clear();this.selected=selected;
+    const antialias=project.preview.compiled_document?compiledAntialias(project):this.core&&sourceAntialias(project,this.core);
+    if(antialias)this.finalAntialias=new ImageAntialias(antialias);
     // v66–73 editable DefaultMaterial stores RGB24. Its matching FBFX
     // expands this to opaque ARGB; transparency is controlled separately.
     if(!project.preview.compiled_document&&project.versions.length===1&&project.versions[0]>=66&&project.versions[0]<=73){
@@ -1978,7 +1998,7 @@ export class Viewport {
             material.transparent=false;
             mesh.renderOrder=objectOrder*SPARK_DRAW_ORDER_STRIDE-1;
           }
-          this.recordFaceExtractionBindings(material,source,node.name,status);
+          this.recordFaceExtractionBindings(project,material,source,node.name,status);
           this.nodeGroups.get(node.id)!.add(mesh);status.neutralFaces++;status.meshes++;status.triangles+=asset.triangles;
           this.motionMeshes.push({mesh,neutral:geometry,deform});
           if(material.depthWrite&&material.depthTest&&faceNeedsDepthPass(node,source,project.preview.nodes)){
@@ -2150,7 +2170,7 @@ export class Viewport {
             const material=unassigned
               ?createSparkFallbackMaterial(this.fallbackTexture??=createSparkFallbackTexture(),geometry.hasAttribute('uv'))
               :this.material(source,geometry);
-            if(!unassigned)this.recordFaceExtractionBindings(material,source,node.name,status);
+            if(!unassigned)this.recordFaceExtractionBindings(project,material,source,node.name,status);
             const mesh=new THREE.Mesh(geometry,material);
             mesh.scale.set(width/0.1,height/0.1,1);
             mesh.userData.sourceId=node.id;
@@ -2267,7 +2287,7 @@ export class Viewport {
               }else material=this.material(source!,surface.geometry,block);
               materialCache.set(materialKey,material);
             }
-             if(source&&!child)this.recordFaceExtractionBindings(material,source,node.name,status);
+             if(source&&!child)this.recordFaceExtractionBindings(project,material,source,node.name,status);
              const base=this.materialBases.get(material)??material;
             const active=this.lighting==='recovered'&&!this.classicFailed?(this.materialPairs.get(base)??base):base;
             const mesh=surface.geometry.hasAttribute('skinIndex')?sceneSkin(owner,node.id,child?.groups??this.nodeGroups,surface.geometry,active):new THREE.Mesh(surface.geometry,active);

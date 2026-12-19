@@ -1078,7 +1078,7 @@ function renderModernPatchValues(node:SceneNode){
   const wires=currentPatchProgram(project,node.document)?.connections;
   const driven=new Set((Array.isArray(wires)?wires:[]).filter(w=>w?.toPatch===node.identifier).map(w=>String(w.toPort)));
   const saveValue=(portId:string,type:string,next:unknown)=>attempt(()=>{
-    if(node.model==='patch_group_model'||node.model==='block_input_patch_model'){
+    if(node.model==='patch_group_model'||node.model==='block_input_patch_model'||node.model==='shader_code_patch_model'){
       commit(setPatchGroupValue(core,project,node.document,graph,node.identifier!,portId,{t:type,v:next}));return;
     }
     if(portId==='101'&&type==='vec3'){
@@ -1112,6 +1112,8 @@ function renderModernPatchValues(node:SceneNode){
       control.setAttribute('aria-label',port.label);control.onchange=()=>saveValue(portId,type,control.checked);section.append(control);
     }else if(type==='int'||type==='double'){
       const control=document.createElement('input');control.type='number';control.step=type==='int'?'1':'any';control.value=String(payload??'');
+      if(item.min!==undefined)control.min=String(item.min);
+      if(item.max!==undefined)control.max=String(item.max);
       if(constants.has(portId))control.placeholder=driven.has(portId)?'Connected':'Set number';
       control.setAttribute('aria-label',constants.has(portId)?port.label+' constant':port.label);
       control.onchange=()=>{if(control.value!==''&&control.validity.valid&&(type!=='int'||Number.isInteger(control.valueAsNumber)))saveValue(portId,type,control.valueAsNumber);};section.append(control);

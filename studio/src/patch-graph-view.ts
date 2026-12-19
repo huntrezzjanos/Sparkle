@@ -1,4 +1,5 @@
 import {currentPatchProgram} from './current-patch-program';
+import {shaderInterface} from './shader-interface';
 import {bodyPorts,isBodyNode} from './body-ports';
 import {facePorts,faceProducerPorts,faceOp,faceVertices} from './face-ports';
 import type {CompatibilityCore,Project,SceneNode} from './core';
@@ -17,7 +18,7 @@ type Link={from:Patch;to:Patch;fromPort:string;toPort:string;sourcePort?:Port;ta
 type Graph={key:string;document:string;path:string;label:string;patches:Patch[];links:Link[];unresolved:number;connections?:SceneNode;modernOwner?:string};
 export interface PatchWire {fromPatch:string;fromPort:string;toPatch:string;toPort:string}
 export interface PatchGraphRef {document:string;connections?:SceneNode;modernOwner?:string}
-export interface PatchValue {port:string;value:{t:string;v:unknown}}
+export interface PatchValue {port:string;value:{t:string;v:unknown};min?:number;max?:number}
 type JsonObject=Record<string,unknown>;
 type PortRecord={direction:string;types:string[];name:string};
 const PORT_SCHEMA=portSchema as unknown as {entries:Record<string,Record<string,Record<string,PortRecord>>>};
@@ -142,6 +143,10 @@ function modernPortRecords(project:Project,node:SceneNode,core?:CompatibilityCor
       });
   }
   if(patch.modelName==='patch_group_model'||patch.modelName==='port_forwarding_patch_model')return dynamicPortRows(vp,patch);
+  if(patch.modelName==='shader_code_patch_model'){
+    const binding=shaderInterface(project,modern.objectDocuments,patch);
+    if(binding)return binding.sockets;
+  }
   let family:string|undefined,key='';
   if(patch.modelName==='template_patch_model'){family='template';key=String(patch.templateId??'');}
   else if(patch.modelName==='producer_patch_model'||patch.modelName==='consumer_patch_model'){
@@ -150,9 +155,13 @@ function modernPortRecords(project:Project,node:SceneNode,core?:CompatibilityCor
     if(object){family=patch.modelName==='producer_patch_model'?'producer':'consumer';key=family==='consumer'?object.model+':'+String(patch.objectProperty??''):object.model;}
   }
   if(family==='producer'&&key==='facetracker')return faceProducerPorts;
+  if(family==='consumer'&&(key==='device:58'||key==='device:render_pass_final_output'))
+    return [{tag:'20',direction:'input',name:'Final Output',types:['texture','color']}];
   if(family==='template'&&facePorts.has(key))return facePorts.get(key)!;
   const records=family==='template'&&bodyPorts.has(key)?bodyPorts.get(key):family?PORT_SCHEMA.entries[family]?.[key]:undefined;
   const native=Object.entries(records??{}).map(([tag,record])=>{
+    if(family==='template'&&key==='builtin.group.sceneRenderPass'&&tag==='1')
+      return {tag,direction:'output',name:'Texture',types:['texture','color']};
     // The v171/v181 stock Sticker templates use Option Sender variant 2 as a
     // scalar selector. Its shipped port table omits this polymorphic input's
     // type, while the paired script bridge records it explicitly as scalar.
@@ -212,6 +221,16 @@ export function modernPatchValues(project:Project,node:SceneNode):PatchValue[]{
   if(!node.identifier)return [];
   const modern=modernDocument(project,node.document);if(!modern)return [];
   const patch=modern.patches.get(node.identifier);if(!patch)return [];
+  if(patch.modelName==='shader_code_patch_model'){
+    const binding=shaderInterface(project,modern.objectDocuments,patch);
+    if(binding)return binding.sockets.flatMap(({tag,constant,min,max})=>{
+      if(!constant)return [];
+      const saved=rows(patch.values).filter(v=>String(v.port)===tag);
+      const value=saved.length?saved[0].value:constant;
+      if(saved.length>1||!isObject(value)||value.t!==constant.t||!('v' in value))return [];
+      return [{port:tag,value:{t:constant.t,v:value.v},min,max}];
+    });
+  }
   if(patch.modelName==='patch_group_model'){
     const inputs=new Set((Array.isArray(patch.inputPorts)?patch.inputPorts:[]).filter((id):id is string=>typeof id==='string'));
     // The definition default is shared by all instances. Prefer a saved

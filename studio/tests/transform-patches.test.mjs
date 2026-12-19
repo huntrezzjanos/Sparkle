@@ -97,3 +97,47 @@ test('the static exporter declines body motion, conflicting writers, unknown nod
     assert.equal(await compileConstantTransforms(core,save(core)),undefined,mode);
   }
 });
+
+test('v181 deleting a patched subtree preserves a shared input and exports the surviving plane',{skip:!process.env.SPARKLE_SPLIT_PROJECT},async()=>{
+  const {editSceneObject,reparentSceneObject,copySceneObject,pasteSceneObject}=await server.ssrLoadModule('/src/scene-edit.ts');
+  const {currentPatchProgram}=await server.ssrLoadModule('/src/current-patch-program.ts');
+  const base=core.import(await readFile(process.env.SPARKLE_SPLIT_PROJECT),'Native split.arprojpkg');
+  const plane=base.nodes.find(n=>n.model==='plane');
+  const state=graph(base,plane.id);
+  const node=(p,identifier)=>p.nodes.find(n=>n.identifier===identifier);
+  const added=insertSceneObject(core,state.project,'','Null Object');
+  const group=lookup(added.project,added.select);
+  const clone=editSceneObject(core,added.project,node(added.project,plane.identifier),'duplicate');
+  const copy=lookup(clone.project,clone.select);
+  const child=reparentSceneObject(core,clone.project,copy,node(clone.project,group.identifier));
+  const sink=openTransformPatch(core,child.project,node(child.project,copy.identifier),'position');
+  const sinkId=lookup(sink.project,sink.select).identifier;
+  const program=p=>currentPatchProgram(p,state.document);
+  const pack=program(sink.project).patches.find(n=>n.templateId==='builtin.group.pack');
+  const before=connectVariadicMathInput(core,sink.project,state.document,state.graph,{
+    fromPatch:pack.identifier,fromPort:'100',toPatch:sinkId,toPort:'101'});
+  const cut=copySceneObject(core,before,node(before,group.identifier),true);
+  const beforeBytes=core.exportNative(before);
+  const deleted=editSceneObject(core,before,node(before,group.identifier),'delete').project;
+  const after=core.exportNative(deleted),reopened=core.import(after.bytes,'Edited.arprojpkg');
+  const pasted=pasteSceneObject(core,reopened,cut).project;
+  const moved=core.import(core.exportNative(pasted).bytes,'Moved.arprojpkg');
+  assert.ok(node(moved,copy.identifier)&&node(moved,group.identifier));
+  assert.deepEqual(program(moved).connections.find(w=>w.toPatch===sinkId),program(before).connections.find(w=>w.toPatch===sinkId));
+  assert.deepEqual(program(moved).patches.find(p=>p.identifier===sinkId),program(before).patches.find(p=>p.identifier===sinkId));
+  assert.equal(program(moved).graphs.filter(g=>g.subpatches.includes(sinkId)).length,1);
+  const restored=core.import(beforeBytes.bytes,'Undo.arprojpkg');
+  assert.ok(node(before,copy.identifier)&&node(restored,group.identifier));
+  assert.ok(program(restored).connections.some(w=>w.toPatch===sinkId));
+  assert.ok(!node(reopened,group.identifier)&&!node(reopened,copy.identifier));
+  assert.ok(node(reopened,plane.identifier));
+  assert.ok(!JSON.stringify(program(reopened)).includes(sinkId));
+  assert.ok(program(reopened).connections.some(w=>w.fromPatch===pack.identifier));
+  const files=unzipSync((await core.compileEffect(reopened)).bytes),members=decode(files['export.json']).files;
+  assert.deepEqual(unzipSync(files[members.project]),unzipSync(after.bytes));
+  for(const profile of ['basic','pvr','etc']){
+    const rows=[...walk(decode(unzipSync(files[members[profile]])['main.json']))];
+    assert.ok(!rows.some(n=>n.identifier===copy.identifier||n.identifier===group.identifier));
+    close(rows.find(n=>n.identifier===plane.identifier).transform.x,.041);
+  }
+});

@@ -3,6 +3,7 @@ import {applyEdits,findNodeAtLocation,parseTree,type Node,type ParseError,type E
 import type {CompatibilityCore,NativeSparkExport,Project,SceneNode} from './core';
 import type {AuthoredChange} from './spark-authoring';
 import {mainSourceScene} from './source-scene';
+import {patchProgramOwner} from './patch-program-owner';
 
 const utf8=new TextDecoder('utf-8',{fatal:true}),encode=new TextEncoder();
 const sceneModels=new Set(['plane','sceneObject','facetracker','facehigh','rectangle_model','composition_model','block_scene_model',
@@ -231,20 +232,90 @@ function registerBlocks(project:Project,source:NativeSparkExport,bytes:Uint8Arra
   });
 }
 
-export interface SceneClipboardItem {raw:string;node:SceneNode;documentId:string;parentId:string|null;cut:boolean;blocks?:Map<string,string>}
+interface CutPatchLinks {
+  document:string;
+  patches:{id:string;raw:string}[];
+  connections:{id:string;from:string;raw:string}[];
+  memberships:{owner:string;ids:string[]}[];
+}
+
+// A Cut followed by Paste moves the original identifiers. Retain the exact
+// removed sink and connection records, including unknown fields and literals.
+function collectCutLinks(text:string,document:string,objects:Set<string>):CutPatchLinks|undefined{
+  const program=property(parse(text),'visual_programming');
+  if(!program)return;
+  const patches=property(program,'patches')?.children??[];
+  const raw=(n:Node)=>text.slice(n.offset,n.offset+n.length);
+  const sinks=patches.filter(n=>named(n,'modelName')==='consumer_patch_model'&&objects.has(named(n,'object')??''))
+    .map(n=>({id:named(n,'identifier')!,raw:raw(n)}));
+  if(!sinks.length)return;
+  const ids=new Set(sinks.map(n=>n.id));
+  const connections=(property(program,'connections')?.children??[]).filter(n=>
+    named(n,'modelName')==='patch_connection_model'&&ids.has(named(n,'toPatch')??''))
+    .map(n=>({id:named(n,'identifier')!,from:named(n,'fromPatch')!,raw:raw(n)}));
+  const groups=[...(property(program,'graphs')?.children??[]),...patches];
+  const memberships=groups.flatMap(group=>{
+    const members=(property(group,'subpatches')?.children??[]).map(n=>n.value).filter(id=>ids.has(id));
+    return members.length?[{owner:named(group,'identifier')!,ids:members}]:[];
+  });
+  return {document,patches:sinks,connections,memberships};
+}
+function restoreCutLinks(original:Uint8Array,links:CutPatchLinks){
+  const text=utf8.decode(original),program=property(parse(text),'visual_programming');
+  if(!program)throw Error('The original patch graph is missing.');
+  const patches=property(program,'patches'),connections=property(program,'connections');
+  const groups=[...(property(program,'graphs')?.children??[]),...(patches?.children??[])];
+  const ids=new Set([...groups,...(connections?.children??[])].map(n=>named(n,'identifier')));
+  const edits:Edit[]=[];
+  function append(list:Node|undefined,rows:string[]){
+    if(!rows.length)return;
+    if(list?.type!=='array')throw Error('The original patch list is missing.');
+    edits.push({offset:list.offset+list.length-1,length:0,content:(list.children?.length?',':'')+rows.join(',')});
+  }
+  for(const item of [...links.patches,...links.connections]){
+    if(!item.id||ids.has(item.id))throw Error('A cut patch identifier is already in use.');
+    ids.add(item.id);
+  }
+  if(links.connections.some(wire=>!groups.some(n=>named(n,'identifier')===wire.from)))
+    throw Error('The source patch for this object was removed after Cut.');
+  append(patches,links.patches.map(n=>n.raw));
+  append(connections,links.connections.map(n=>n.raw));
+  for(const membership of links.memberships){
+    const matches=groups.filter(n=>named(n,'identifier')===membership.owner);
+    if(matches.length!==1)throw Error('The original patch group is missing.');
+    append(property(matches[0],'subpatches'),membership.ids.map(id=>JSON.stringify(id)));
+  }
+  const bom=original[0]===0xef&&original[1]===0xbb&&original[2]===0xbf?'\uFEFF':'';
+  return encode.encode(bom+applyEdits(text,edits));
+}
+
+export interface SceneClipboardItem {raw:string;node:SceneNode;documentId:string;parentId:string|null;cut:boolean;blocks?:Map<string,string>;links?:CutPatchLinks}
 
 export function copySceneObject(core:CompatibilityCore,project:Project,selection:SceneNode,cut:boolean):SceneClipboardItem{
   if(!canEditSceneObject(project,selection))throw Error('Select an editable scene object.');
   const scope=mainSourceScene(project)!;
   let raw='';
-  editMember(core.exportNative(project),project,selection.document,bytes=>{
+  const source=core.exportNative(project);
+  editMember(source,project,selection.document,bytes=>{
     const text=utf8.decode(bytes),record=nativeRecord(parse(text),selection);
     if(records(record).some(node=>property(node,'sectionFileLocation')))throw Error('Open the referenced objects before copying their contents.');
     raw=text.slice(record.offset,record.offset+record.length);
     return bytes;
   });
   if(!scope.owner.identifier||!raw)throw Error('The selected project has no source record.');
-  return {raw,node:selection,documentId:scope.owner.identifier,parentId:project.nodes.find(node=>node.id===selection.parent)?.identifier??null,cut,blocks:blockOwners(project,parse(raw))};
+  const record=parse(raw);
+  let links:CutPatchLinks|undefined;
+  if(cut){
+    const scopeGraph=patchProgramOwner(project,scope.owner);
+    if(scopeGraph?.objectDocuments.has(selection.document)){
+      const ids=new Set(records(record).map(n=>named(n,'identifier')??''));
+      editMember(source,project,scopeGraph.document,bytes=>{
+        links=collectCutLinks(utf8.decode(bytes),scopeGraph.document,ids);
+        return bytes;
+      });
+    }
+  }
+  return {raw,links,node:selection,documentId:scope.owner.identifier,parentId:project.nodes.find(node=>node.id===selection.parent)?.identifier??null,cut,blocks:blockOwners(project,record)};
 }
 
 export function canPasteSceneObject(project:Project,item?:SceneClipboardItem):boolean{
@@ -275,7 +346,9 @@ export function pasteSceneObject(core:CompatibilityCore,project:Project,item:Sce
       {offset:target.offset+target.length-1,length:0,content:',"children":['+copy.text+']'};
     return encode.encode(bom+applyEdits(text,[insertion]));
   });
-  const complete=registerBlocks(project,source,bytes,item.blocks??blockOwners(project,record),copy.identifiers);
+  let complete=registerBlocks(project,source,bytes,item.blocks??blockOwners(project,record),copy.identifiers);
+  const links=item.links;
+  if(reuse&&links)complete=editMember({...source,bytes:complete},project,links.document,original=>restoreCutLinks(original,links));
   const next=core.import(complete,project.name+'.'+source.extension);next.name=project.name;
   const pasted=next.nodes.find(n=>n.document===mainSourceScene(next)?.scene.document&&n.identifier===copy.id);
   if(!pasted)throw Error('The pasted scene object could not be reopened.');
@@ -365,14 +438,22 @@ export function editSceneObject(core:CompatibilityCore,project:Project,selected:
     }
     return encode.encode(bom+applyEdits(text,[change]));
   });
-  const owner=mainSourceScene(project)!.owner.document;
-  if(removed.size&&owner!==selected.document){
-    bytes=editMember({...source,bytes},project,owner,original=>{
-      const text=utf8.decode(original);
-      const edits=removeOwnedLinks(parse(text),new Set(removed),removed);
-      const bom=original[0]===0xef&&original[1]===0xbb&&original[2]===0xbf?'\uFEFF':'';
-      return edits.length?encode.encode(bom+applyEdits(text,edits)):original;
-    });
+  if(removed.size){
+    const owner=mainSourceScene(project)!.owner;
+    const patches=patchProgramOwner(project,owner);
+    const companions=new Set([owner.document]);
+    if(patches?.objectDocuments.has(selected.document))companions.add(patches.document);
+    companions.delete(selected.document);
+    const sceneIds=new Set(removed);
+    for(const document of companions){
+      bytes=editMember({...source,bytes},project,document,original=>{
+        const text=utf8.decode(original);
+        const edits=removeOwnedLinks(parse(text),sceneIds,removed);
+        if(!edits.length)return original;
+        const bom=original[0]===0xef&&original[1]===0xbb&&original[2]===0xbf?'\uFEFF':'';
+        return encode.encode(bom+applyEdits(text,edits));
+      });
+    }
   }
   bytes=registerBlocks(project,source,bytes,blocks,copies);
   const next=core.import(bytes,project.name+'.'+source.extension);next.name=project.name;

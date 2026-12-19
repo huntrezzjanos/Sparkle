@@ -10,7 +10,7 @@ import {fragmentOutputSource,type RecoveredFragmentOutput} from './recovered-fra
 import {decodeLightUniforms} from './light-uniform-bindings';
 import {nativeBlendOptions} from './material-blend';
 import {sparkPbrVertexColorEnabled} from './material-vertex-color.mjs';
-import {extractionSource,identityDiffuseTransform} from './face-extraction';
+import {extractionSource,identityDiffuseTransform,faceSlotUv,bindRecoveredFaceSlotUvs} from './face-extraction';
 import {authoredPointAttenuation,CAPTURED_POINT_LIGHT_INTENSITY_DEFAULT} from './point-light-runtime';
 
 /** Recovered classic/default shader integration for compiled snapshots.
@@ -116,7 +116,7 @@ export class CompiledSceneRuntime {
   }else{
    diffuse=r.text('base.diffuseTextureIdentifier');
    if(diffuse){
-    if((packaged?value.image_textures?.diffuse?.texture_id:value.diffuse_texture_id)!==diffuse||!identityDiffuseTransform(value))throw new Error('Unsupported compiled diffuse transform');
+    if((packaged?value.image_textures?.diffuse?.texture_id:value.diffuse_texture_id)!==diffuse||!sharedFace&&!identityDiffuseTransform(value))throw new Error('Unsupported compiled diffuse transform');
     if(!packaged)extractionSource(this.project,diffuse);
     const uv=geometry.getAttribute('uv');
     if(!uv||uv.itemSize!==2||uv.count!==geometry.getAttribute('position')?.count)throw new Error('Compiled extraction requires mesh UVs');
@@ -148,7 +148,10 @@ export class CompiledSceneRuntime {
   material.userData.classicSourceId=node.id;material.userData.sparkMaterialFamily=pbr?'classicPbr':'default';
   material.userData.sparkCompiledProfile=this.profile;
   if(diffuse)material.userData.sparkDiffuseTextureId=diffuse;
-  if(sharedFace)material.userData.sparkEmissiveTextureId=diffuse;
+  if(sharedFace){
+    material.userData.sparkEmissiveTextureId=diffuse;
+    bindRecoveredFaceSlotUvs(material,props);
+  }
   if(outputBinding)material.userData.sparkOutputContract={...structuredClone(outputBinding),options:output.options};
   this.owned.add(material);return material;
  }
@@ -211,7 +214,7 @@ export function sharedFaceSlots(value:PreviewMaterial,props:Record<string,any>){
  return !!id?.startsWith('image_sourced_texture_model:')&&id===value.emissive_face_texture_id&&
    props.diffuseTextureIdentifier===id&&props.emissiveTextureIdentifier===id&&
    [props.diffuseTextureTransform,props.emissiveTextureTransform].every(t=>
-     t?.modelName==='textureTransform'&&Object.keys(t).length===1);
+     t?.modelName==='textureTransform'&&!!faceSlotUv(t));
 }
 
 export function validStandard(value:PreviewMaterial,props:Record<string,any>,sdk:string,hasImage:boolean){

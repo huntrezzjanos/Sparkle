@@ -30,6 +30,18 @@ test('source UV scales survive the material shell independently on all six slots
  }
 });
 
+test('offsets and tiling remain independent across diffuse and emissive slots',()=>{
+ const source={modelName:'defaultMaterial',identifier:'live',diffuseTextureTransform:{...transform(10,10),offsetU:.125},
+   emissiveTextureTransform:{...transform(),offsetV:-.25}};
+ const restore=prepareMakeupSlots(sections([source]));
+ assert.deepEqual(source.diffuseTextureTransform,transform());
+ assert.deepEqual(source.emissiveTextureTransform,transform());
+ const out={modelName:'defaultMaterial',identifier:'live',diffuseTextureTransform:uv(),emissiveTextureTransform:uv()};
+ restore(sections([out]));
+ assert.deepEqual(out.diffuseTextureTransform,{...uv(),scaleU:10,scaleV:10,offsetU:.125});
+ assert.deepEqual(out.emissiveTextureTransform,{...uv(),offsetV:-.25});
+});
+
 function makeBinding(){
  const mat={modelName:'defaultMaterial',identifier:'live',emissiveEnabled:true,isEmissiveTextureIdentifierEnabled:true,
    emissiveTextureName:'feed',diffuseTextureName:'feed',isDiffuseTextureIdentifierEnabled:true,emissiveFactor:0xff44aa22};

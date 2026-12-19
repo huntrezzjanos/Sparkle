@@ -1,3 +1,4 @@
+import {faceSlotUv} from './face-extraction';
 import type {CompatibilityCore,CompiledSceneAsset,PreviewMaterial,Project} from './core';
 import {CompiledFields,compiledNode} from './compiled-values';
 import {extractionSource} from './face-extraction';
@@ -73,13 +74,18 @@ export function recoverCompiledMultiplyMaterials(project:Project,core:Compatibil
   const defaults=core.compiledMaterialDefaults('defaultMaterial'),fileIds=fileTextureIds(project);
   const faceIds=new Set(graph.textures.filter(texture=>texture.model==='souceImageRegionTexture').map(texture=>texture.identifier));
   const recovered:string[]=[];
+  const resolvedNotes=new Set<string>();
   for(const asset of graph.materials){
     if(asset.model!=='defaultMaterial'||project.preview.materials[asset.identifier])continue;
     try{
       const node=compiledNode(project,asset.pointer);
-      const fields=new CompiledFields(JSON.parse(node.properties_json),defaults.fields);
+      const props=JSON.parse(node.properties_json);
+      const fields=new CompiledFields(props,defaults.fields);
+      const faceId=fields.text('base.diffuseTextureIdentifier');
+      const sharedFace=faceIds.has(faceId)&&fields.text('emissiveTextureIdentifier')===faceId&&
+        !!faceSlotUv(props.diffuseTextureTransform)&&!!faceSlotUv(props.emissiveTextureTransform);
       const multiplyId=fields.text('multiplyTextureIdentifier');
-      if(!multiplyId||!fileIds.has(multiplyId))continue;
+      if(!sharedFace&&(!multiplyId||!fileIds.has(multiplyId)))continue;
 
       const lighting=fields.boolean('lightingEnabled'),omitted=['compiledHostShading'];
       const image_textures:NonNullable<PreviewMaterial['image_textures']>={};
@@ -88,7 +94,7 @@ export function recoverCompiledMultiplyMaterials(project:Project,core:Compatibil
         const reference=fields.text(key);
         if(!reference||key==='base.diffuseTextureIdentifier')continue;
         if(key==='emissiveTextureIdentifier'&&lighting){
-          if(!identityTextureTransform(fields,'emissiveTextureTransform')){unsupported=true;break;}
+          if(!sharedFace&&!identityTextureTransform(fields,'emissiveTextureTransform')){unsupported=true;break;}
           if(faceIds.has(reference))emissive_face_texture_id=reference;
           else image_textures.emissive={texture_id:reference,scale:1};
           continue;
@@ -132,7 +138,7 @@ export function recoverCompiledMultiplyMaterials(project:Project,core:Compatibil
         diffuse_texture_id=null;
       }
       if(diffuse_texture_id&&(!faceIds.has(diffuse_texture_id)||
-          !identityTextureTransform(fields,'base.diffuseTextureTransform')))continue;
+          !sharedFace&&!identityTextureTransform(fields,'base.diffuseTextureTransform')))continue;
       if(Object.values(image_textures).some(binding=>!fileIds.has(binding.texture_id)))continue;
       if(fields.integer('base.colorMask')!==15||fields.boolean('base.composableParams'))continue;
 
@@ -175,13 +181,14 @@ export function recoverCompiledMultiplyMaterials(project:Project,core:Compatibil
       };
       project.preview.materials[asset.identifier]=material;
       recovered.push(asset.identifier);
+      if(sharedFace)resolvedNotes.add(material.name+': unsupported compiled diffuse texture binding; material omitted');
     }catch{
       // A malformed or unsupported material stays omitted, like the native path.
     }
   }
   if(recovered.length){
     const stale=new Set(recovered.map(id=>`${id}: Compiled texture slot is not rendered: multiplyTextureIdentifier`));
-    project.preview.notes=project.preview.notes.filter(note=>!stale.has(note));
+    project.preview.notes=project.preview.notes.filter(note=>!stale.has(note)&&!resolvedNotes.has(note));
   }
   return recovered.length;
 }

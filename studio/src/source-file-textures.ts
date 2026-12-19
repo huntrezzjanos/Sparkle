@@ -173,6 +173,9 @@ export async function loadSourceFileTextures(project:Project,core:CompatibilityC
     if(fields.lightingEnabled!==true||fields.emissiveEnabled!==true||fields.isEmissiveTextureIdentifierEnabled!==true)continue;
     try{
       const id=fields.emissiveTextureName,textureNode=nodes.get(id);
+      // The face render target supplies both channels for this authored binding.
+      if(textureNode?.model==='image_sourced_texture_model'&&id===material.diffuse_texture_id&&
+         fields.isDiffuseTextureIdentifierEnabled===true&&fields.diffuseTextureName===id)continue;
       if(typeof id!=='string'||!textureNode||!['texture','dependent_texture_model'].includes(textureNode.model))
         throw new Error('Emissive input is not a packaged file texture');
       const transform=fields.emissiveTextureTransform;

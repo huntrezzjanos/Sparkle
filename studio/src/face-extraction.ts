@@ -30,6 +30,43 @@ export function extractionSource(project:Project,textureId:string):string {
   return node.id;
 }
 
+/** Spark TextureTransform stores per-slot tiling and an offset in UV units. */
+export function faceSlotUv(record:Record<string,unknown>|undefined):THREE.Vector4|undefined {
+  if(!record||Object.keys(record).some(key=>!['modelName','scaleU','scaleV','offsetU','offsetV','rotation'].includes(key))
+    ||(record.rotation??0)!==0)return;
+  const values=[record.scaleU??1,record.scaleV??1,record.offsetU??0,record.offsetV??0];
+  if(!values.every((n):n is number=>typeof n==='number'&&Number.isFinite(Math.fround(n))))return;
+  return new THREE.Vector4(...values);
+}
+
+/** Apply a per-material UV transform without changing the shared face render target. */
+export function bindFaceSlotUv(material:THREE.Material,role:'diffuse'|'emissive',uv:THREE.Vector4){
+  if(uv.x===1&&uv.y===1&&uv.z===0&&uv.w===0)return;
+  const previous=material.onBeforeCompile,key=material.customProgramCacheKey();
+  const varying=role==='diffuse'?'vMapUv':'vEmissiveMapUv';
+  const define=role==='diffuse'?'USE_MAP':'USE_EMISSIVEMAP';
+  const uniform=role==='diffuse'?'sparkFaceDiffuseUv':'sparkFaceEmissiveUv';
+  material.onBeforeCompile=(shader,renderer)=>{
+    previous.call(material,shader,renderer);
+    shader.uniforms[uniform]={value:uv};
+    shader.vertexShader='uniform vec4 '+uniform+';\n'+shader.vertexShader.replace('#include <uv_vertex>',
+      '#include <uv_vertex>\n#ifdef '+define+'\n'+varying+'='+varying+'*'+uniform+'.xy+'+uniform+'.zw;\n#endif');
+  };
+  material.customProgramCacheKey=()=>key+'|face-uv-'+role;
+  material.needsUpdate=true;
+}
+
+export function bindRecoveredFaceSlotUvs(material:THREE.ShaderMaterial,props:Record<string,any>){
+  for(const [slot,transform] of [['Diffuse',props.diffuseTextureTransform],['Emissive',props.emissiveTextureTransform]] as const){
+    const uv=faceSlotUv(transform);
+    if(!uv||uv.x===1&&uv.y===1&&uv.z===0&&uv.w===0)continue;
+    const sampler='default'+slot+'Texture',uniform='default'+slot+'Uv';
+    material.uniforms[uniform]={value:uv};
+    material.fragmentShader='uniform vec4 '+uniform+';\n'+material.fragmentShader.replace(
+      'texture2D('+sampler+',uv)','texture2D('+sampler+',uv*'+uniform+'.xy+'+uniform+'.zw)');
+  }
+}
+
 export function identityDiffuseTransform(material:PreviewMaterial):boolean {
   const t=material.diffuse_texture_transform;
   if(t==null)return true;

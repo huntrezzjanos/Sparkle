@@ -133,7 +133,8 @@ function compatible(output:{types:string[];enabled:boolean},input:{types:string[
 export function setPatchGroupValue(core:CompatibilityCore,project:Project,document:string,graph:string,id:string,port:string,value:{t:string;v:unknown}):Project{
   const {save,vp,owner}=checkedGraph(project,document,graph);
   const node=patchNode(project,document,id),patch=findPatch(vp,owner,id);
-  if(patch.modelName!=='patch_group_model'&&patch.modelName!=='block_input_patch_model')throw Error('Select a patch group or block input first.');
+  if(patch.modelName!=='patch_group_model'&&patch.modelName!=='block_input_patch_model'&&patch.modelName!=='shader_code_patch_model')
+    throw Error('Select a patch group, shader or block input first.');
   if(patch.values!==undefined&&(!Array.isArray(patch.values)||patch.values.some(v=>!v||typeof v!=='object'||Array.isArray(v))))
     throw Error('Unrecognized saved patch values.');
   if(patch.modelName==='block_input_patch_model'){
@@ -143,6 +144,12 @@ export function setPatchGroupValue(core:CompatibilityCore,project:Project,docume
   if(rows(vp.connections).some(w=>w.toPatch===id&&String(w.toPort)===port))throw Error('Disconnect this input before editing the value.');
   const slots=modernPatchValues(project,node).filter(r=>r.port===port);
   if(slots.length!==1||slots[0].value.t!==value.t)throw Error('This input has an unknown or inconsistent saved type.');
+  if(patch.modelName==='shader_code_patch_model'){
+    const {min,max}=slots[0];
+    if(typeof value.v==='number'&&((min!==undefined&&value.v<min)||(max!==undefined&&value.v>max)))
+      throw Error('The value is outside the shader input range.');
+    if(rows(patch.values).filter(r=>String(r.port)===port).length>1)throw Error('Ambiguous shader input.');
+  }
   const finite=(n:unknown)=>typeof n==='number'&&Number.isFinite(Math.fround(n));
   const ok=value.t==='double'?finite(value.v):value.t==='int'?Number.isSafeInteger(value.v):
     value.t==='bool'?typeof value.v==='boolean':value.t==='string'?typeof value.v==='string':
@@ -165,7 +172,7 @@ function checkedGraph(project:Project,document:string,graph:string){
   return editableGraph(project,document,graph);
 }
 function dynamic(n:SceneNode){
-  return n.model==='block_input_patch_model'||n.model==='patch_group_model'||n.model==='port_forwarding_patch_model'||
+  return n.model==='block_input_patch_model'||n.model==='patch_group_model'||n.model==='port_forwarding_patch_model'||n.model==='shader_code_patch_model'||
     n.model==='producer_patch_model'&&String(JSON.parse(n.properties_json).object).startsWith('block_scene_model:');
 }
 export function disconnectDynamicWire(core:CompatibilityCore,project:Project,document:string,graph:string,id:string,port:string):Project|undefined{

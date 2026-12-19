@@ -41,10 +41,34 @@ test('SDK 171 extraction matches both identity UV bindings, no inference from sl
   const record={diffuseTextureIdentifier:image,emissiveTextureIdentifier:image,
     diffuseTextureTransform:identity,emissiveTextureTransform:identity};
   assert.equal(sharedFaceSlots(face,record),true);
+  assert.equal(sharedFaceSlots(face,{...record,diffuseTextureTransform:{...identity,offsetU:.125},emissiveTextureTransform:{...identity,scaleV:.5,offsetV:-.25}}),true);
   assert.equal(sharedFaceSlots(material,record),false);
   for(const change of [{emissiveTextureIdentifier:'other'},{diffuseTextureTransform:undefined},
       {emissiveTextureTransform:{...identity,rotation:.1}}])
     assert.equal(sharedFaceSlots(face,{...record,...change}),false);
+});
+
+test('shared live face samplers apply each slot transform without changing the camera texture',async()=>{
+  const {faceSlotUv,bindFaceSlotUv,bindRecoveredFaceSlotUvs}=await server.ssrLoadModule('/src/face-extraction.ts');
+  const {MeshPhongMaterial,ShaderMaterial}=await import('three');
+  const props={diffuseTextureTransform:{modelName:'textureTransform',offsetU:.125},
+    emissiveTextureTransform:{modelName:'textureTransform',scaleV:.5,offsetV:-.25}};
+  const host=new MeshPhongMaterial();
+  const shader={vertexShader:'#include <uv_vertex>',uniforms:{}};
+  bindFaceSlotUv(host,'diffuse',faceSlotUv(props.diffuseTextureTransform));
+  bindFaceSlotUv(host,'emissive',faceSlotUv(props.emissiveTextureTransform));
+  host.onBeforeCompile(shader,null);
+  assert.deepEqual(shader.uniforms.sparkFaceDiffuseUv.value.toArray(),[1,1,.125,0]);
+  assert.deepEqual(shader.uniforms.sparkFaceEmissiveUv.value.toArray(),[1,.5,0,-.25]);
+  assert.match(shader.vertexShader,/vMapUv=vMapUv\*sparkFaceDiffuseUv/);
+  assert.match(shader.vertexShader,/vEmissiveMapUv=vEmissiveMapUv\*sparkFaceEmissiveUv/);
+  const recovered=new ShaderMaterial({fragmentShader:'texture2D(defaultDiffuseTexture,uv);texture2D(defaultEmissiveTexture,uv)'});
+  bindRecoveredFaceSlotUvs(recovered,props);
+  assert.match(recovered.fragmentShader,/defaultDiffuseTexture,uv\*defaultDiffuseUv/);
+  assert.match(recovered.fragmentShader,/defaultEmissiveTexture,uv\*defaultEmissiveUv/);
+  assert.equal(faceSlotUv({rotation:.1}),undefined);
+  assert.equal(faceSlotUv({scaleU:Infinity}),undefined);
+  host.dispose();recovered.dispose();
 });
 
 test('SDK 133 directional and SDK 170 textured profiles reject unsupported lighting and PBR',()=>{

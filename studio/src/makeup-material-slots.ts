@@ -1,6 +1,8 @@
 type Row=Record<string,any>;
-type Scale={key:string;u:number;v:number};
-type Binding={id:string;scales:Scale[];emissive?:{id:string;model:string}};
+const defaults={scaleU:1,scaleV:1,offsetU:0,offsetV:0};
+const axes=Object.keys(defaults) as (keyof typeof defaults)[];
+type SlotTransform={key:string;values:Partial<typeof defaults>};
+type Binding={id:string;transforms:SlotTransform[];emissive?:{id:string;model:string}};
 const slots=['diffuse','emissive','multiply','normal','specular','reflective'];
 
 function table(doc:Row,kind:string){
@@ -16,20 +18,26 @@ function table(doc:Row,kind:string){
 }
 
 /** Project only the v171 fields the scene writer cannot consume. Native FBFX
- * keeps independent scales on all six transforms, even the inactive ones.
+ * keeps independent texture transforms on all six material slots, even the inactive ones.
  * The source document here is the private shell copy, never the saved file. */
 export function prepareMakeupSlots(doc:Row):(out:Row)=>void{
   const bindings:Binding[]=[];
   const materials=table(doc,'materials'),textures=table(doc,'textures');
   for(const [id,m]of materials){
     if(!['defaultMaterial','dependent_material_model'].includes(m.modelName))continue;
-    const binding:Binding={id,scales:[]};
+    const binding:Binding={id,transforms:[]};
     for(const slot of slots){
       const key=slot+'TextureTransform',uv=m[key];
-      if(!uv||uv.scaleU===1&&uv.scaleV===1)continue;
-      if(!Number.isFinite(uv.scaleU)||!Number.isFinite(uv.scaleV)||uv.rotation!==0||uv.offsetU!==0||uv.offsetV!==0)
+      if(!uv||!axes.some(axis=>uv[axis]!==undefined&&uv[axis]!==defaults[axis]))continue;
+      if(uv.rotation||Object.keys(uv).some(key=>!(key in defaults)&&key!=='rotation'))
         throw Error('Unverified block material transform on '+m.name+'.');
-      binding.scales.push({key:slot==='reflective'?'environmentTextureTransform':key,u:uv.scaleU,v:uv.scaleV});
+      const values:Partial<typeof defaults>={};
+      for(const axis of axes){
+        const value=uv[axis]??defaults[axis];
+        if(!Number.isFinite(value)||!Number.isFinite(Math.fround(value)))throw Error('Invalid block material transform on '+m.name+'.');
+        if(value!==defaults[axis])values[axis]=Math.fround(value);
+      }
+      binding.transforms.push({key:slot==='reflective'?'environmentTextureTransform':key,values});
     }
     if(m.emissiveTextureName!==undefined){
       const texture=textures.get(m.emissiveTextureName);
@@ -40,13 +48,13 @@ export function prepareMakeupSlots(doc:Row):(out:Row)=>void{
         throw Error('Unsupported or missing block emissive texture on '+m.name+'.');
       binding.emissive={id:texture.identifier,model};
     }
-    if(binding.scales.length||binding.emissive)bindings.push(binding);
+    if(binding.transforms.length||binding.emissive)bindings.push(binding);
   }
-  for(const {id,scales,emissive}of bindings){
+  for(const {id,transforms,emissive}of bindings){
     const m=materials.get(id)!;
-    for(const {key}of scales){
+    for(const {key}of transforms){
       const uv=m[key==='environmentTextureTransform'?'reflectiveTextureTransform':key];
-      uv.scaleU=uv.scaleV=1;
+      Object.assign(uv,defaults);
     }
     if(emissive){
       delete m.emissiveTextureName;
@@ -56,15 +64,14 @@ export function prepareMakeupSlots(doc:Row):(out:Row)=>void{
   return out=>{
     if(!bindings.length)return;
     const compiled=table(out,'materials'),images=table(out,'textures');
-    for(const {id,scales,emissive}of bindings){
+    for(const {id,transforms,emissive}of bindings){
       const m=compiled.get(id);
       if(m?.modelName!=='defaultMaterial')throw Error('Missing compiled block material '+id+'.');
-      for(const {key,u,v}of scales){
+      for(const {key,values}of transforms){
         const uv=m[key];
         if(uv?.modelName!=='textureTransform'||Object.keys(uv).length!==1)
           throw Error('Unexpected compiled block texture transform on '+m.name+'.');
-        if(u!==1)uv.scaleU=u;
-        if(v!==1)uv.scaleV=v;
+        Object.assign(uv,values);
       }
       if(emissive){
         if(m.emissiveTextureIdentifier!==undefined||images.get(emissive.id)?.modelName!==emissive.model)
