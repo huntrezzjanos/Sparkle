@@ -1,5 +1,6 @@
 import type {Project,SceneNode} from './core';
 import {CompiledScreenGraph} from './compiled-screen-program';
+import type {PatchProgram} from './patch-material';
 
 // Older editable graphs store wires between individually identified ports.
 // The player names the same sockets. Translate only the connected expression
@@ -16,7 +17,9 @@ const particleSinks=new Set(['particleSystemBirthrate','particleSystemBirthrateD
   'particleSystemInitialVelocityMagnitude','particleSystemInitialVelocityMagnitudeDelta']);
 const consumers=new WeakMap<Project,Map<string,SceneNode[]>>();
 
-export function legacyScreenProgram(project:Project,material:SceneNode,surfacePose=false){
+type PortReader=(id:string)=>{type:number;value:unknown;sample?:(seconds:number)=>number};
+type MaterialSink={sink:SceneNode;material:SceneNode;port?:PortReader};
+export function legacyScreenProgram(project:Project,material:SceneNode,surfacePose=false,port?:PortReader):PatchProgram|undefined{
   let indexed=consumers.get(project);
   if(!indexed){
     indexed=new Map();
@@ -37,9 +40,17 @@ export function legacyScreenProgram(project:Project,material:SceneNode,surfacePo
   let graph:SceneNode|undefined=sinks[0];
   while(graph&&graph.model!=='patch_graph_model')graph=byId.get(graph.parent??'');
   if(!graph)throw Error('Missing editable patch graph.');
-  const {components}=translateLegacyGraph(project,graph,[{sink:sinks[0],material}],'material');
+  const blockInputs=new Map<string,(seconds:number)=>number>();
+  const read=port&&(id=>{
+    const source=port(id);
+    if(source.sample)blockInputs.set(id,source.sample);
+    return source;
+  }) as PortReader;
+  const {components}=translateLegacyGraph(project,graph,[{sink:sinks[0],material,port:read}],'material');
   const textures=nodes.filter(n=>n.model==='cameraTexture'||n.model==='texture').map(n=>JSON.parse(n.properties_json));
-  return new CompiledScreenGraph({children:[...textures,...components]}).material(material.identifier!,false,surfacePose);
+  const program=new CompiledScreenGraph({children:[...textures,...components]}).material(material.identifier!,false,surfacePose);
+  if(blockInputs.size)program.blockInputs=blockInputs;
+  return program;
 }
 
 export function legacyNativeComponents(project:Project,graph:SceneNode,scriptOutputs:ReadonlySet<string>=new Set(),
@@ -74,7 +85,7 @@ export function legacyInstructionComponents(project:Project,graph:SceneNode){
   return translateLegacyGraph(project,graph,[],'instructions').components;
 }
 
-function translateLegacyGraph(project:Project,graph:SceneNode,sinks:{sink:SceneNode;material:SceneNode}[],mode:'material'|'native'|'instructions',
+function translateLegacyGraph(project:Project,graph:SceneNode,sinks:MaterialSink[],mode:'material'|'native'|'instructions',
     scriptOutputs:ReadonlySet<string>=new Set(),scriptTriggers:ReadonlySet<string>=new Set(),
     scriptBooleans:ReadonlySet<string>=new Set(),scalarInputs:ReadonlySet<string>=new Set()){
   const native=mode!=='material';
@@ -144,6 +155,9 @@ function translateLegacyGraph(project:Project,graph:SceneNode,sinks:{sink:SceneN
         else switch(kind){
           case 'mathFloor':case 'mathRound':case 'mathAbs':case 'mathSign':args=[[1,'left']];output='result';break;
           case 'IfThenElseOperator':args=[[1,'condition'],[2,'then'],[3,'else']];output='result';break;
+          case 'mathToRange':case 'mathSmoothStep':
+            if(native)throw Error('Unverified native range operation '+kind+'.');
+            args=[[1,'left'],[2,'right'],[3,'third']];output='result';break;
           case 'mathMix':args=[[1,'left'],[2,'right'],[3,'third']];output='result';break;
           case 'expSmoothScalar':args=[[1,'input']];params.damping=literal(owner,2);output='output';break;
           case 'faceTracker':output='data';tag=101;break;
@@ -184,6 +198,9 @@ function translateLegacyGraph(project:Project,graph:SceneNode,sinks:{sink:SceneN
           case 'shaders.vectorSwizzler':case 'shaders.textureSampler':case 'shaders.textureTransform':
             args=[[1,'in0'],[2,'in1']];break;
           case 'shaders.blend':args=[[1,'in0'],[2,'in1']];params.mode=literal(owner,3);break;
+          case 'shaders.sdfCircle':
+            if(native)throw Error('Unverified native circle operation.');
+            args=[[1,'in0'],[2,'in1']];break;
           case 'shaders.sdfRectangle':case 'shaders.sdfEllipse':case 'shaders.sdfPolygon':
             args=[[1,'in0'],[2,'in1']];
             if(kind.endsWith('Polygon'))args.push([3,'in2']);
@@ -205,6 +222,16 @@ function translateLegacyGraph(project:Project,graph:SceneNode,sinks:{sink:SceneN
           case 'pinchGesture':args=[[1,'reset'],[2,'enabled']];output='scale';tag=101;break;
           case 'tapGesture':args=[[1,'enabled']];output='event';break;
           case 'runtime':output='time';break;
+          case 'blockInputInside':{
+            const reader=sinks[0]?.port,id=f.dataModelIdentifier;
+            if(native||!reader||sinks.length!==1||typeof id!=='string'||literal(owner,1)!==id||pin.tag!==100)
+              throw Error('Missing local block port on '+owner.name+'.');
+            const source=reader(id);
+            const op=['constantScalarSignal','constantVec2Signal','constantVec3Signal','constantVec4Signal','constantBoolSignal'][source.type];
+            if(!op||source.type!==input(owner,3).value?.type||source.sample&&source.type!==0)throw Error('Incompatible block input.');
+            result=source.sample?emit('sparkle.blockScalar','value',{name:id}):emit(op,'signal',{value:source.value});
+            active.delete(pin.id);memo.set(pin.id,result);return result;
+          }
           case 'fromScript':{
             const id=literal(owner,1);
             const variable=project.nodes.filter(node=>node.document===graph.document&&node.identifier===id&&

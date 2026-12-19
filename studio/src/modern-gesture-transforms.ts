@@ -22,8 +22,8 @@ const unit=(factor:number,gesture=false):Signal=>({factor,gesture});
 /** Numeric scene outputs share the material graph clock and event rules.
  * Evaluate once per node in dependency order, including scalar broadcasts.
  * A texture, attribute or other GPU-only dependency invalidates this path. */
-export function vectorSignal(program:PatchProgram,body?:ReadonlyMap<string,number[]>){
-  const signals=new PatchSignals(program.terms);
+function numericSignal(program:PatchProgram,body?:ReadonlyMap<string,number[]>){
+  const signals=new PatchSignals(program.terms,program.blockInputs);
   const slots:number[][]=[],steps:(()=>void)[]=[];
   for(const [id,t] of program.terms.entries()){
     const uniform=signals.uniforms.get(id);
@@ -65,12 +65,23 @@ export function vectorSignal(program:PatchProgram,body?:ReadonlyMap<string,numbe
     if(!op)return;
     steps.push(()=>{for(let i=0;i<out.length;i++)out[i]=op(a[i]??a[0],b[i]??b[0]);});
   }
-  const signal:BlockVectorSignal={animated:signals.uniforms.size>0,sample(seconds){
+  const signal={animated:signals.uniforms.size>0,sample(seconds:number){
     signals.step(seconds);
     for(const step of steps)step();
-    return slots[program.output].slice() as Triple;
+    return slots[program.output].slice();
   }};
   return {signal,signals};
+}
+export function vectorSignal(program:PatchProgram,body?:ReadonlyMap<string,number[]>){
+  if(program.terms[program.output].width!==3)return;
+  const result=numericSignal(program,body);
+  if(result)return {signals:result.signals,signal:result.signal as BlockVectorSignal};
+}
+export function scalarSignal(program:PatchProgram){
+  if(program.terms[program.output].width!==1||program.terms.some(t=>
+    ['eventInput','recordedBody','scriptScalar','faceRotation','blinkCount','panOffset'].includes(t.op)))return;
+  const result=numericSignal(program);
+  if(result)return (seconds:number)=>result.signal.sample(seconds)[0];
 }
 const scalarValue=(p:Patch,port:string)=>{
   const hits=p.values?.filter(v=>v.port===port);

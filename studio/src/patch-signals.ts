@@ -1,7 +1,7 @@
 import type {PatchTerm} from './patch-material';
 import {mirroredProgress} from './animation-progress';
 
-const signals=new Set(['panOffset','timeDriver','edgePulse','sampleRandom','runtimeSeconds','scriptScalar','blinkCount','faceRotation','expSmooth',
+const signals=new Set(['panOffset','timeDriver','edgePulse','sampleRandom','runtimeSeconds','scriptScalar','blockScalar','blinkCount','faceRotation','expSmooth',
   'eventInput','booleanDelay','pulseDelay','toggle','triggeredDriver','transitionProgress']);
 export const isPatchSignal=(op:string)=>signals.has(op);
 type Uniform={value:number|number[]};
@@ -50,7 +50,7 @@ export class PatchSignals {
   get handlesGestures(){return ['pan','rotate','pinch','longPress'].some(k=>this.eventInputs.has(k));}
   get usesBlink(){return this.blinkInputs.length>0;}
   get usesFacePose(){return this.rotationInputs.length>0;}
-  constructor(terms:PatchTerm[]){
+  constructor(terms:PatchTerm[],blockInputs?:ReadonlyMap<string,(seconds:number)=>number>){
     const values=this.scalarReaders;
     const scalar=(id:number):(()=>number)=>{
       const existing=values.get(id);
@@ -151,6 +151,13 @@ export class PatchSignals {
             if(backward?phase===0:phase===1)playing=false;
           }
           uniform.value=phase;
+        });
+      }else if(t.op==='blockScalar'){
+        const source=blockInputs?.get(t.key!);
+        if(!source||t.width!==1)throw Error('Missing block input signal.');
+        this.ticks.push((_delta,_reset,seconds)=>{
+          const value=source(seconds);
+          if(Number.isFinite(Math.fround(value)))uniform.value=value;
         });
       }else if(t.op==='scriptScalar'){
         this.scriptInputs.push({name:t.key!,uniform});

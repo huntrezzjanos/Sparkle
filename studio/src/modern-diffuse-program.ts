@@ -2,7 +2,7 @@ import type {CompatibilityCore,Project,SceneNode} from './core';
 import type {PatchTerm,PatchProgram} from './patch-material';
 import type {PatchWire,PatchValue} from './patch-graph-view';
 import {patchProgramOwner} from './patch-program-owner';
-import {staticBlockOutput} from './legacy-block-scale';
+import {packagedBlockVector,staticBlockOutput} from './legacy-block-scale';
 import {sourceSectionOwner} from './material-textures';
 import {transitionLabels} from './patch-signals';
 
@@ -57,8 +57,15 @@ export function connectedVectorProgram(project:Project,core:CompatibilityCore,ow
   if(!scope||!Array.isArray(scope.program.patches))throw Error('Missing vector graph.');
   return connectedProgram(project,core,owner,scope,scope.program.patches as Patch[],{patch,tag,body});
 }
+/** A host expression feeding a block input may itself read another block.
+ * Keep time-dependent outputs connected to the simulator clock on seek. */
+export function connectedBlockScalar(project:Project,core:CompatibilityCore,owner:SceneNode,patch:string,tag:string){
+  const scope=patchProgramOwner(project,owner);
+  if(!scope||!Array.isArray(scope.program.patches))throw Error('Missing block input graph.');
+  return connectedProgram(project,core,owner,scope,scope.program.patches as Patch[],{patch,tag,scalar:true});
+}
 function connectedProgram(project:Project,core:CompatibilityCore,owner:SceneNode,scope:Binding['scope'],
-  patches:Patch[],target:{sink:Patch}|{patch:string;tag:string;body?:ReadonlyMap<string,number>}):PatchProgram{
+  patches:Patch[],target:{sink:Patch}|{patch:string;tag:string;body?:ReadonlyMap<string,number>;scalar?:boolean}):PatchProgram{
   if(!Array.isArray(scope.program.connections))throw Error('Missing patch connections.');
   const wires=scope.program.connections as PatchWire[];
   const ports=(scope.program.ports??[]) as InterfacePort[];
@@ -74,6 +81,7 @@ function connectedProgram(project:Project,core:CompatibilityCore,owner:SceneNode
     if(list)list.push(wire);else sockets.set(wire.toPort,[wire]);
   }
   const terms:PatchTerm[]=[],memo=new Map<string,number>(),active=new Set<string>();
+  const blockInputs=new Map<string,(seconds:number)=>number>();
   function emit(op:string,width:number,args:number[]=[],values?:number[],key?:string){
     if(terms.length>=1536)throw Error('Diffuse patch expression exceeds the shader budget.');
     terms.push({op,width,args,values,key});return terms.length-1;
@@ -110,6 +118,23 @@ function connectedProgram(project:Project,core:CompatibilityCore,owner:SceneNode
         return emit('camera',4,[uv]);
       }
       if(node.model==='block_scene_model'){
+        if('scalar' in target&&target.scalar){
+          if(patches.some(q=>q.modelName==='block_input_patch_model'&&q.object===p.object))
+            throw Error('Nested animated input needs its own block binding.');
+          const signal=packagedBlockVector(project,core,node,tag,owner.document);
+          if(signal?.animated){
+            let last:number|undefined,values:number[];
+            const args=[0,1,2].map(i=>{
+              const key=JSON.stringify([node.id,tag,i]);
+              blockInputs.set(key,seconds=>{
+                if(seconds!==last){values=signal.sample(seconds);last=seconds;}
+                return values[i];
+              });
+              return emit('blockScalar',1,[],undefined,key);
+            });
+            return emit('pack',3,args);
+          }
+        }
         const value=staticBlockOutput(project,core,node,tag,owner.document);
         return saved({t:typeof value==='boolean'?'bool':Array.isArray(value)?'vec'+value.length:'double',v:value});
       }
@@ -336,6 +361,10 @@ function connectedProgram(project:Project,core:CompatibilityCore,owner:SceneNode
   }
   if('patch' in target){
     const vector=output(target.patch,target.tag);
+    if(target.scalar){
+      if(terms[vector].width!==1)throw Error('Block input needs a scalar.');
+      return {terms,output:vector,blockInputs};
+    }
     if(terms[vector].width!==3)throw Error('Scene property needs a three-component vector.');
     return {terms,output:vector};
   }

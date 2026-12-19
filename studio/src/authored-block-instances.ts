@@ -91,7 +91,7 @@ function blockMounts(project:Project,core:CompatibilityCore){
           }
           definition={project:nested,root,branch};sources.set(file,definition);
         }
-        if(definition.branch.some(n=>n.asset_locator||n.model==='block_scene_model'))mounts.push({at,...definition});
+        if(definition.branch.some(n=>n.asset_locator||n.model==='block_scene_model'||n.model==='plane'))mounts.push({at,...definition});
       }catch(error){issues.push(files[0]+': '+(error instanceof Error?error.message:String(error)));}
     }
   }
@@ -101,7 +101,10 @@ function blockMounts(project:Project,core:CompatibilityCore){
 export interface MountedBlockMesh {
   node:PreviewNode;project:Project;groups:Map<string,THREE.Object3D>;group:THREE.Object3D;instance:string;
 }
-export function mountAuthoredBlockMeshes(project:Project,core:CompatibilityCore,scene:Map<string,THREE.Object3D>,issues:string[]){
+export interface MountedBlockPlane extends MountedBlockMesh {
+  owner:Project;host:string;
+}
+export function mountAuthoredBlockMeshes(project:Project,core:CompatibilityCore,scene:Map<string,THREE.Object3D>,issues:string[],planes?:MountedBlockPlane[]){
   const meshes:MountedBlockMesh[]=[];
   const ancestors=new Set<string>();
   let count=0;
@@ -127,6 +130,7 @@ export function mountAuthoredBlockMeshes(project:Project,core:CompatibilityCore,
         const anchor=n.id===block.root.id?host:local.get(n.parent!);
         anchor!.add(group);local.set(n.id,group);
         if(n.asset_locator)meshes.push({node:n,group,project:block.project,groups:local,instance});
+        else if(n.model==='plane')planes?.push({node:n,group,project:block.project,groups:local,instance,owner:parent,host:block.at});
       }
       ancestors.add(key);mount(block.project,local,instance);ancestors.delete(key);
     }

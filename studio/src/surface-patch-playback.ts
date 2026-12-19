@@ -10,7 +10,8 @@ import {compiledNativeUiPreview} from './native-ui-preview';
  * continues to own lighting, blend, depth, and independent alpha inputs. */
 export function surfacePatchPlayback(project:Project,core:CompatibilityCore,groups:Map<string,Object3D>,issues:string[],
   materialBases?:ReadonlyMap<Material,Material>, materialPairs?:Map<Material,Material>,
-  sourcePrograms:ReadonlyMap<Material,PatchProgram>=new Map()){
+  sourcePrograms:ReadonlyMap<Material,PatchProgram>=new Map(),
+  programOwners?:ReadonlyMap<PatchProgram,Project>){
   if(!project.package&&!sourcePrograms.size)return;
   const document=project.preview.compiled_document;
   const owners=new Map(project.nodes.map(node=>[node.id,node]));
@@ -48,7 +49,7 @@ export function surfacePatchPlayback(project:Project,core:CompatibilityCore,grou
     try{
       let patch=active.get(program);
       if(!patch){
-        patch=new PatchMaterial(core,project,program,1);
+        patch=new PatchMaterial(core,programOwners?.get(program)??project,program,1);
         active.set(program,patch);patches.push(patch);
       }
       const source=patch;

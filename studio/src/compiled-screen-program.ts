@@ -162,6 +162,8 @@ export class CompiledScreenGraph {
         }
         case 'binaryScalarEqOperator':
           out('result');result=add('equal',1,[read('left',1),read('right',1)]);break;
+        case 'negation':
+          out('notSignal');result=add('equal',1,[read('signal',1),constant(0,1)]);break;
         case 'IfThenElseOperator':{
           out('result');const condition=read('condition',1),yes=read('then'),no=read('else',terms[yes].width);
           result=add('ifElse',terms[yes].width,[condition,yes,no]);break;
@@ -200,6 +202,10 @@ export class CompiledScreenGraph {
           if(node.params.type===2){result=add('gradientCircular',1,[uv]);break;}
           if(node.params.type!==0&&node.params.type!==1)throw Error('Unsupported gradient shape.');
           result=add('swizzle',1,[uv],undefined,node.params.type===0?'x':'y');break;
+        case 'mathSmoothStep':
+          out('result');result=add('smoothStep',1,[read('left',1),read('right',1),read('third',1)]);break;
+        case 'mathToRange':
+          out('result');result=add('mix',1,[read('right',1),read('third',1),read('left',1)]);break;
         case 'mathMix': {
           out('result');
           const start=read('left'),width=terms[start].width;
@@ -230,9 +236,10 @@ export class CompiledScreenGraph {
           if(!blinkToggle(socket))throw Error('Unimplemented toggle input.');
           result=add('mod',1,[read('trigger',1),constant(2,1)]);break;
         case 'sparkle.scriptScalar':
+        case 'sparkle.blockScalar':
           out('value');
           if(typeof node.params.name!=='string'||!node.params.name)throw Error('Missing scalar input name.');
-          result=add('scriptScalar',1,[],undefined,node.params.name);break;
+          result=add(kind.slice(8),1,[],undefined,node.params.name);break;
         case 'fromScript':
           out('output');
           if(node.params.type!=='Scalar'||typeof node.params.name!=='string'||!this.scriptOutputs.has(node.params.name))
@@ -281,6 +288,8 @@ export class CompiledScreenGraph {
           const coords = add('inverseScaleUV', 2, [uv,param('translation',2),param('scale',2),param('pivot',2)]);
           result = read('in0', undefined, coords); break;
         }
+        case 'shaders.sdfCircle':
+          out('out0');result=add('sdfCircle',1,[uv,read('in0',2),read('in1',1)]);break;
         case 'shaders.sdfRectangle': case 'shaders.sdfPolygon': case 'shaders.sdfEllipse': {
           out('out0'); if (kind !== 'shaders.sdfEllipse' && node.params.sdfVariant !== 0) throw Error('Unsupported distance-field variant.');
           const args = [uv,read('in0',2)];

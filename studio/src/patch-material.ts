@@ -4,7 +4,11 @@ import type {CompatibilityCore,Project} from './core';
 import {isPatchSignal,PatchSignals} from './patch-signals';
 
 export interface PatchTerm {op:string;width:number;args?:number[];values?:number[];key?:string;sampler?:[number,number,number]}
-export interface PatchProgram {terms:PatchTerm[];output:number}
+export interface PatchProgram {
+  terms:PatchTerm[];output:number;
+  /** Local sources resolved from the containing project. Never serialized. */
+  blockInputs?:ReadonlyMap<string,(seconds:number)=>number>;
+}
 export interface PatchPlayback {
   materials:Record<string,PatchProgram>;tap_visibility:Record<string,[boolean,boolean]>;
   port_inputs:{document:string;graph:string;owner:string;port:string;texture:string;name:string}[];issues:string[];
@@ -122,7 +126,7 @@ export class PatchMaterial {
   loaded=false;
   private disposed=false;
   constructor(core:CompatibilityCore,project:Project,program:PatchProgram,opacity:number){
-    this.signals=new PatchSignals(program.terms);
+    this.signals=new PatchSignals(program.terms,program.blockInputs);
     this.usesBlink=program.terms.some(t=>t.op==='blinkCount');
     const bindings:PatchTerm[]=[];
     const textureUnit=new Map<PatchTerm,number>();

@@ -68,7 +68,8 @@ import {PatchMaterial,isStaticSurfaceProgram,bindSurfaceDiffuse,type PatchProgra
 import {admitCompiledTexturePaint,admitCompiledSolidColorPaint} from './compiled-color-paint';
 import {createCompiledColorPaintMaterial} from './solid-color-paint';
 import {loadMissingCompiledSourceTextures,loadSourceFileNormalMaps,loadSourceFileTextures,loadSourceTextureSequences,nativeMaterialTextureBindings,nativeSpecularColorTexture,sourceAlphaSlot,sourceEmissiveSlot,sourceMultiplyAlphaSlot} from './source-file-textures';
-import {mountAuthoredBlockMeshes} from './authored-block-instances';
+import {mountAuthoredBlockMeshes,type MountedBlockPlane} from './authored-block-instances';
+import {blockPlaneSurface} from './block-plane';
 import type {TrackedBlock} from './tracked-blocks';
 import {bindLegacyBaseColorAlpha} from './legacy-base-color-alpha';
 import {legacyCompiledMaterialImages} from './legacy-compiled-material-images';
@@ -1459,6 +1460,7 @@ export class Viewport {
     const compiledDocument=project.preview.compiled_document;
     const unresolvedDiffuse=new Map<THREE.Material,string>();
     const sourcePrograms=new Map<THREE.Material,PatchProgram>();
+    const programOwners=new Map<PatchProgram,Project>();
     if(!compiledDocument&&this.core){
       const core=this.core,expressions=new Map<string,string|undefined>();
       const animated=new Map<string,PatchProgram>();
@@ -2200,7 +2202,8 @@ export class Viewport {
         }
       }
     }
-    let mounted=this.core?mountAuthoredBlockMeshes(project,this.core,this.nodeGroups,status.errors):[];
+    const blockPlanes:MountedBlockPlane[]=[];
+    let mounted=this.core?mountAuthoredBlockMeshes(project,this.core,this.nodeGroups,status.errors,blockPlanes):[];
     if(this.core&&this.library&&(project.compiled_block_links?.length||mounted.some(m=>m.project.nodes.some(n=>n.model==='skeleton')))){
       try{
         const {mountTrackedBlocks}=await import('./tracked-blocks');
@@ -2215,16 +2218,16 @@ export class Viewport {
       // Successful mounts replace the original static draw exactly once.
       mounted=mounted.filter(m=>!this.trackedBlocks.some(r=>r.id===m.instance));
     }
-    status.requested+=mounted.length;
+    status.requested+=mounted.length+blockPlanes.length;
     const own=project.preview.nodes.filter(n=>n.asset_locator);
     const items=[...own,...mounted.map(m=>m.node)];
-    if(items.length){
+    if(items.length||blockPlanes.length){
       status.loading=true;this.onStatus({...status});
       try{
         const load=await this.library!.bind(project,targetFiles);let next=0;const materialCache=new Map<string,THREE.Material>();
         const screenDepthSurfaces = new Set<string>();
         const blocks=new Map<Project,{load:typeof load;textures:Map<string,THREE.Texture>;normals:Map<string,{texture:THREE.Texture;scale:number}>;nativeTextureBindings:Map<string,Record<string,string>>}>();
-        for(const child of new Set(mounted.map(m=>m.project))){
+        for(const child of new Set([...mounted,...blockPlanes].map(m=>m.project))){
           try{
             const id=child.package!.sha256;
             const read=await this.library!.bind(child);
@@ -2242,6 +2245,28 @@ export class Viewport {
             if(generation!==this.generation)return;
             status.errors.push('Block assets: '+(error instanceof Error?error.message:String(error)));
           }
+        }
+        for(const plane of blockPlanes){
+          try{
+            const block=blocks.get(plane.project);
+            if(!block)throw Error('Block resources could not be loaded.');
+            const {source,program,opacity,width,height}=blockPlaneSurface(this.core!,plane);
+            const {geometry,triangles}=this.library!.defaultPlane();
+            const material=source?this.material(source,geometry,block):
+              createSparkFallbackMaterial(this.fallbackTexture??=createSparkFallbackTexture(),geometry.hasAttribute('uv'));
+            if(opacity!==undefined)material.opacity=opacity;
+            if(program){
+              sourcePrograms.set(material,program);
+              programOwners.set(program,plane.project);
+            }
+            const mesh=new THREE.Mesh(geometry,material);
+            mesh.scale.set(width/.1,height/.1,1);
+            mesh.userData.sourceId=plane.instance;
+            mesh.renderOrder=(sparkOrder.objectOrders.get(plane.instance)??0)*SPARK_DRAW_ORDER_STRIDE;
+            if(material.transparent)mesh.renderOrder+=sparkOrder.manual.get(plane.instance)??0;
+            plane.group.add(mesh);
+            status.meshes++;status.triangles+=triangles;
+          }catch(error){status.errors.push(plane.node.name+': '+String(error));}
         }
         const loaded:({asset:Awaited<ReturnType<typeof load>>}|{error:unknown})[]=new Array(items.length);
         const worker=async()=>{while(next<items.length){const index=next++,node=items[index];
@@ -2487,7 +2512,7 @@ export class Viewport {
     catch(error){status.errors.push('Base-color alpha: '+String(error));}
     this.eyelidMaterials=eyelidMaterialPatches(project,this.objects);
     if(this.core)try{
-      this.surfacePatches=surfacePatchPlayback(project,this.core,this.nodeGroups,status.errors,this.materialBases,this.materialPairs,sourcePrograms);
+      this.surfacePatches=surfacePatchPlayback(project,this.core,this.nodeGroups,status.errors,this.materialBases,this.materialPairs,sourcePrograms,programOwners);
       await this.surfacePatches?.ready;
       if(generation!==this.generation)return;
       this.setCameraSide(this.sourceCamera.direction);
