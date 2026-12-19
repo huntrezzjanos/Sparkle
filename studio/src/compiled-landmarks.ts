@@ -1,5 +1,5 @@
 import type {Project} from './core';
-import type {Object3D} from 'three';
+import {Euler,Matrix4,type Object3D} from 'three';
 import {eyeOpenness,landmarkSample} from './face-ports';
 import {trackedMouthOpenness} from './tracked-mouth';
 import {bodyPoint,jointPorts} from './body-ports';
@@ -20,7 +20,8 @@ const axes=['x','y','z'];
 
 // Resolve complete XYZ triples by connection ownership. A partial, ambiguous,
 // cyclic or unsupported branch must not replace an authored pose.
-export function landmarkRoutes(rows:Component[],display?:{width:number;height:number}){
+type Pose={rotation?:Euler;time?:number;epoch:number};
+export function landmarkRoutes(rows:Component[],display?:{width:number;height:number},pose?:Pose){
   const routes:{id:string;field:string;signal:Signal}[]=[];
   if(!Array.isArray(rows)||!rows.length||rows.length>32768)return routes;
   const map=new Map<string,Component>();
@@ -106,6 +107,32 @@ export function landmarkRoutes(rows:Component[],display?:{width:number;height:nu
       const face=source(input(c,'mouth'),'builtin.face','mouth');
       if(firstFace(input(face,'face')))return {width:1,live:true,sample:p=>[trackedMouthOpenness(p)]};
     }
+    if(!display&&op==='builtin.transformSignal'&&/^rotation[XYZ]$/.test(port)){
+      const face=source(input(c,'transform'),'builtin.face','transform');
+      const axis=port.at(-1)!.toLowerCase() as 'x'|'y'|'z';
+      if(firstFace(input(face,'face')))return {width:1,live:true,sample:()=>[pose?.rotation?.[axis]??NaN]};
+    }
+    if(!display&&op==='builtin.pointSignal'&&axes.includes(port)){
+      const vector=resolve(input(c,'point'));
+      if(vector?.width===3)return {width:1,live:vector.live,sample:p=>[vector.sample(p)[axes.indexOf(port)]]};
+    }
+    if(!display&&op==='builtin.mathAbs'&&port==='result'){
+      const arg=resolve(input(c,'left'));
+      if(arg?.width===1)return {width:1,live:arg.live,sample:p=>[Math.abs(arg.sample(p)[0])]};
+    }
+    if(!display&&op==='builtin.expSmoothScalar'&&port==='output'){
+      const arg=resolve(input(c,'input')),tau=params(c).damping;
+      if(arg?.width!==1||!finite(tau)||tau<0)return;
+      let previous=NaN,at=NaN,epoch=-1;
+      return {width:1,live:arg.live,sample:p=>{
+        const x=arg.sample(p)[0],now=pose?.time??NaN,dt=now-at;
+        if(!Number.isFinite(x))return [NaN];
+        // All consumers of this output share a single history. A seek,
+        // loss of tracking or simulator restart begins a new history.
+        previous=epoch===pose?.epoch&&tau>0&&dt>=0&&dt<250?previous+(x-previous)*-Math.expm1(-dt/tau):x;
+        at=now;epoch=pose?.epoch??-1;return [previous];
+      }};
+    }
     if(op==='builtin.pointPack'&&port==='point'){
       const signals=axes.map(axis=>resolve(input(c,axis)));
       if(signals.every(s=>s?.width===1))return {width:3,live:signals.some(s=>s!.live),sample:p=>signals.map(s=>s!.sample(p)[0])};
@@ -121,7 +148,7 @@ export function landmarkRoutes(rows:Component[],display?:{width:number;height:nu
   }
   const setters=new Map<string,{id:string;field:string;point?:Component;axes:Set<string>;invalid:boolean}>();
   for(const row of rows){
-    const m=/^builtin\.sceneObject(Position|Scale)([XYZ])$/.exec(row.type);
+    const m=/^builtin\.sceneObject(Position|Scale|Rotation)([XYZ])$/.exec(row.type);
     if(!m)continue;
     const id=params(row).identifier;
     if(typeof id!=='string'||!id)continue;
@@ -141,33 +168,59 @@ export function landmarkRoutes(rows:Component[],display?:{width:number;height:nu
   return routes;
 }
 
-export function compiledLandmarks(project:Project,groups:Map<string,Object3D>){
-  const doc=project.preview.compiled_document;
+export function compiledLandmarks(project:Project,groups:Map<string,Object3D>,sourceRows?:Component[],sourceDocument?:string){
+  const doc=sourceDocument??project.preview.compiled_document;
   if(!doc)return;
-  const raw=project.source_documents[doc]?.original_json;
-  if(!raw||!raw.includes('builtin.facePicker'))return;
-  const root=JSON.parse(raw);
-  const parts=root.children?.filter((g:Component)=>g.modelName==='components');
-  if(parts?.length!==1)return;
-  const routes=landmarkRoutes(parts[0].children);
+  let rows=sourceRows;
+  if(!rows){
+    const raw=project.source_documents[doc]?.original_json;
+    if(!raw||!raw.includes('builtin.facePicker'))return;
+    const root=JSON.parse(raw);
+    const parts=root.children?.filter((g:Component)=>g.modelName==='components');
+    if(parts?.length!==1)return;
+    rows=parts[0].children;
+  }
+  if(!rows)return;
+  const pose:Pose={epoch:0},rotation=new Euler(),matrix=new Matrix4(),axesMatrix=new Matrix4().makeScale(1,-1,-1);
+  const usesPose=rows.some(c=>c.type==='builtin.transformSignal');
+  const routes=landmarkRoutes(rows,undefined,pose);
   const apply:((p:ArrayLike<number>)=>void)[]=[];
+  const transforms=new Map<Object3D,{rotation:Object3D['quaternion'];scale:Object3D['scale']}>();
   for(const {id,field,signal} of routes){
     const target=project.nodes.filter(n=>n.document===doc&&n.identifier===id&&groups.has(n.id));
     if(target.length!==1)continue;
     const item=groups.get(target[0].id)!;
-    const pos=item.position.clone(),rot=item.quaternion.clone(),size=item.scale.clone();
-    item.matrix.decompose(pos,rot,size);
+    const pos=item.position.clone(),angles=new Euler();
+    if(!transforms.has(item)){
+      const rotation=item.quaternion.clone(),scale=item.scale.clone();
+      item.matrix.decompose(pos,rotation,scale);
+      transforms.set(item,{rotation,scale});
+    }
+    const {rotation:rot,scale:size}=transforms.get(item)!;
     if(field==='Scale'&&!rot.toArray().every(finite))continue;
     apply.push(p=>{
       const value=signal.sample(p);
       if(!value.every(finite))return;
       if(field==='Position')item.matrix.setPosition(value[0],value[1],value[2]);
-      else item.matrix.compose(pos.setFromMatrixPosition(item.matrix),rot,size.fromArray(value));
+      else{
+        if(field==='Rotation')rot.setFromEuler(angles.set(value[0],value[1],value[2],'ZYX'));
+        else size.fromArray(value);
+        item.matrix.compose(pos.setFromMatrixPosition(item.matrix),rot,size);
+      }
       item.matrixWorldNeedsUpdate=true;
     });
   }
   if(!apply.length)return;
-  return {count:apply.length,update(p:ArrayLike<number>){
+  return {count:apply.length,reset(){pose.epoch++;pose.rotation=undefined;pose.time=undefined;},
+    update(p:ArrayLike<number>,face?:ArrayLike<number>,ms?:number){
+    pose.time=ms;
+    if(usesPose){
+      if(face?.length!==16||!Array.prototype.every.call(face,Number.isFinite)){pose.epoch++;pose.rotation=undefined;}
+      else{
+        matrix.fromArray(face as number[]).premultiply(axesMatrix).extractRotation(matrix);
+        pose.rotation=rotation.setFromRotationMatrix(matrix,'ZYX');
+      }
+    }
     if(p?.length===1293*3)for(const run of apply)run(p);
   }};
 }

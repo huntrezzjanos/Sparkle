@@ -101,7 +101,7 @@ test('unused Spark scalar bridge declarations remain editable while a connected 
     assert(JSON.parse(strFromU8(files['manifest.json'])).capabilities.some(c=>c.name==='javascriptToVisualProgrammingBridging'));
     assert(JSON.parse(strFromU8(files['main.json'])).children.some(c=>c.modelName==='script'&&files[c.fileName]));
   }
-  for(const name of ['2dstickers','3dstickers','neckdecoration']){
+  for(const name of ['2dstickers','3dstickers']){
     const project=core.import(await readFile('src/artwork/templates/'+name+'.arprojpkg'),name+'.arprojpkg');
     await assert.rejects(()=>core.compileEffect(project),/Unverified v181 script record script_bridging_variables_model/);
   }

@@ -108,7 +108,8 @@ test('following the decoration guide keeps the imported model live and the unuse
   globalThis.FileReader=class {async readAsArrayBuffer(blob){this.result=await blob.arrayBuffer();this.onloadend?.();}};
   const {importModelFile,instantiateModel}=await server.ssrLoadModule('/src/captured-model-import.ts');
   const {editSceneObject}=await server.ssrLoadModule('/src/scene-edit.ts');
-  for(const name of ['facedecoration','headdecoration']){
+  const {vectorTargets}=await server.ssrLoadModule('/src/script-vector-patches.ts');
+  for(const name of ['facedecoration','headdecoration','neckdecoration']){
     const original=core.import(await fixture(name),name+'.arprojpkg');
     const obj='o Sample\nv 0 0 .02\nv .04 0 .02\nv 0 .04 .02\nf 1 2 3\n';
     const {project:library,select}=await importModelFile(core,original,new File([obj],'Sample.obj'),false);
@@ -133,8 +134,16 @@ test('following the decoration guide keeps the imported model live and the unuse
       const model=byId(byId(scene,parent.identifier),replacement.identifier);
       assert.ok(device[byId(scene,find(model,'mesh').prefabIdentifier).fileName]);
       const motion=landmarkRoutes(find(scene,'components').children);
-      assert.equal(motion.length,2);
-      assert.ok(motion.some(r=>r.id===parent.identifier&&r.field==='Position'));
+      if(name==='neckdecoration'){
+        assert.equal(motion.length,6);
+        assert.equal(vectorTargets(find(scene,'components').children).get(parent.identifier),'neck');
+        assert.ok(motion.some(r=>r.id===parent.identifier&&r.field==='Rotation'));
+        assert.ok(device[find(scene,'script').fileName]);
+        assert.equal(find(scene,'blockPrototype'),undefined);
+      }else{
+        assert.equal(motion.length,2);
+        assert.ok(motion.some(r=>r.id===parent.identifier&&r.field==='Position'));
+      }
     }
     // A stale instance list must not be used to decide that the block is unused.
     const key=Object.keys(source).find(k=>k.endsWith('.arproj'));

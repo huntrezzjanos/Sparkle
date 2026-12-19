@@ -20,7 +20,7 @@ function valid(ok:unknown):asserts ok{if(!ok)throw Error('Unsupported landmark g
 
 // Only lower complete expressions whose visible behavior can also be decoded
 // from the components alone. No project data is needed during playback.
-function lower(project:Project,scene:string,program:Row){
+function lower(project:Project,scene:string,program:Row,scriptVariables?:ReadonlySet<string>){
   const {graphs,patches,connections}=program;
   valid(list(graphs)&&graphs.length===1&&graphs[0].modelName==='patch_graph'&&list(patches)&&list(connections));
   valid(Object.keys(program).every(k=>['graphs','patches','connections'].includes(k)||list(program[k])&&!program[k].length));
@@ -36,11 +36,18 @@ function lower(project:Project,scene:string,program:Row){
   const rows:Component[]=[],written=new Set<string>(),targets=new Set<string>(),trackers=new Set<string>();
   const used=new Set<Row>(),usedEdges=new Set<Row>(),stack=new Set<Row>(),out=new Map<string,Link>();
   const capabilities=new Set(['componentEvaluation']);
+  const scriptTargets=new Map<string,string>();
   const body=patches.some(p=>p.templateId==='builtin.bodyFinder');
   const emit=(id:string,type:string,inputs:Component['inputs'],parameters:Row={})=>{
     valid(!written.has(id));written.add(id);
     rows.push({modelName:'component',name:id,identifier:id,type:'builtin.'+type,inputs,parameters:JSON.stringify(parameters)});
   };
+  function angleScale(id:string,from:Link,scale:number){
+    const stub='stub:'+id+'&2';
+    emit(stub,'constantVec3Signal',[],{value:[scale,scale,scale]});
+    emit(id,'variadicMathMul',[input(id,1,'value1',from),input(id,2,'value2',link(stub,'signal'))],{inputsCount:2});
+    capabilities.add('variadicMath');return link(id,'output');
+  }
   function read(p:Row,port:string){
     const e=incoming.get(key(p.identifier,port));valid(e);usedEdges.add(e);
     return output(byId.get(e.fromPatch)!,e.fromPort);
@@ -71,13 +78,33 @@ function lower(project:Project,scene:string,program:Row){
     const op=p.templateId,values=p.values??[];
     valid(list(values)&&new Set(values.map(v=>String(v.port))).size===values.length);
     let result:Link;
-    if(p.modelName==='producer_patch_model'){
-      valid(port==='1001'&&!values.length&&typeof p.object==='string'&&!trackers.has(p.object));
+    if(p.modelName==='script_read_variable_patch_model'){
+      valid(!body&&scriptVariables&&!values.length&&p.object&&(p.variables===undefined||p.variables===p.object));
+      const bridges=project.nodes.filter(n=>n.document===project.package?.root_document&&n.identifier===p.object&&n.model==='script_bridging_variables_model');
+      const variables=project.nodes.filter(n=>n.parent===bridges[0]?.id&&n.identifier===port&&n.model==='script_patch_read_variable_model');
+      valid(bridges.length===1&&variables.length===1&&JSON.parse(variables[0].properties_json).type===4&&scriptVariables.has(variables[0].name));
+      // v181 PatchPortParameterSerializer::jsvpVariableTypeStringIdentifierFromTypeInfo
+      // emits Vec3. The value reaches consumers on builtin.fromScript.output.
+      const source=id+'_'+port;
+      emit(source,'fromScript',[],{name:variables[0].name,type:'Vec3'});
+      result=link(source,'output');
+    }else if(p.modelName==='producer_patch_model'){
+      valid((port==='1001'||port==='1004')&&!values.length&&typeof p.object==='string');
       const objects=project.nodes.filter(n=>n.document===scene&&n.identifier===p.object);
       valid(objects.length===1&&objects[0].model==='facetracker'&&(JSON.parse(objects[0].properties_json).faceId??0)===0);
       const face=read(p,'100');valid(face.portName==='face');
-      emit(id,'faceid',[input(id,1,'face',face)],{identifier:p.object});trackers.add(p.object);
-      result=face;
+      if(!written.has(id)){
+        valid(!trackers.has(p.object));trackers.add(p.object);
+        emit(id,'faceid',[input(id,1,'face',face)],{identifier:p.object});
+      }
+      if(port==='1001')result=face;
+      else{
+        const owner=id+'_face',transform=id+'_transform',pack=id+'_angles';
+        emit(owner,'face',[input(owner,1,'face',face)]);
+        emit(transform,'transformSignal',[input(transform,1,'transform',link(owner,'transform'))]);
+        emit(pack,'pointPack',['x','y','z'].map((axis,i)=>input(pack,i+1,axis,link(transform,'rotation'+axis.toUpperCase()))));
+        result=angleScale(id+'_degrees',link(pack,'point'),180/Math.PI);
+      }
     }else{
       valid(p.modelName==='template_patch_model');
       if(op==='builtin.bodyFinder'){
@@ -103,6 +130,17 @@ function lower(project:Project,scene:string,program:Row){
         emit(component,'shaders.vectorSwizzler',[input(component,1,'in0',point),input(component,2,'in1',link(stub,'signal'))]);
         capabilities.add('visualShaders');
         result=link(component,'out0');
+      }else if(!body&&op==='builtin.group.shaderVectorUnpack'){
+        valid([14,'vec3'].includes(p.variantInfo)&&!values.length&&['100','101','102'].includes(port));
+        if(!written.has(id))emit(id,'pointSignal',[input(id,1,'point',read(p,'1'))]);
+        result=link(id,['x','y','z'][Number(port)-100]);
+      }else if(!body&&op==='builtin.mathAbs'){
+        valid([0,'float'].includes(p.variantInfo)&&!values.length&&port==='100');
+        emit(id,'mathAbs',[input(id,1,'left',read(p,'1'))]);result=link(id,'result');
+      }else if(!body&&op==='builtin.expSmoothScalar'){
+        const time=literal(p,'2');
+        valid(port==='100'&&values.length===1&&time?.t==='int'&&Number.isSafeInteger(time.v)&&time.v>=0);
+        emit(id,'expSmoothScalar',[input(id,1,'input',read(p,'1'))],{damping:time.v});result=link(id,'output');
       }else if(op==='builtin.faceTracker'){
         valid(port==='101'&&!values.length&&p.variantInfo===undefined);
         emit(id,'faceTracker',[]);result=link(id,'data');
@@ -139,12 +177,17 @@ function lower(project:Project,scene:string,program:Row){
   }
   for(const p of patches){
     const field=transformPort(p);if(!field)continue;
-    valid((body?field==='position':field!=='rotation')&&typeof p.object==='string'&&list(p.values??[])&&(p.values??[]).every((v:Row)=>String(v.port)==='101'));
-    const pose=field==='position'?'Position':'Scale',target=key(p.object,pose);
+    valid((!body||field==='position')&&typeof p.object==='string'&&list(p.values??[])&&(p.values??[]).every((v:Row)=>String(v.port)==='101'));
+    const pose=field==='position'?'Position':field==='rotation'?'Rotation':'Scale',target=key(p.object,pose);
     valid(!targets.has(target));
     const objects=project.nodes.filter(n=>n.document===scene&&n.identifier===p.object);
-    valid(objects.length===1&&['plane','sceneObject','3_d_object_instance_model','block_scene_model','mesh'].includes(objects[0].model));
-    const id=p.identifier,signal=read(p,'101');
+    valid(objects.length===1&&['plane','sceneObject','joint','3_d_object_instance_model','block_scene_model','mesh'].includes(objects[0].model));
+    const id=p.identifier,raw=read(p,'101');
+    const producer=rows.find(c=>c.identifier===raw.componentIdentifier);
+    if(producer?.type==='builtin.fromScript'){
+      valid(field==='position');scriptTargets.set(p.object,JSON.parse(producer.parameters).name);
+    }
+    const signal=field==='rotation'?angleScale(id+'_radians',raw,Math.PI/180):raw;
     emit(id,'pointSignal',[input(id,1,'point',signal)]);
     for(const [j,axis] of ['x','y','z'].entries()){
       const sink=id+'_'+(j+1);
@@ -157,8 +200,20 @@ function lower(project:Project,scene:string,program:Row){
   valid(targets.size&&usedEdges.size===connections.length);
   valid(patches.every(p=>used.has(p)||p.modelName==='template_patch_model'&&math.has(p.templateId)));
   const routes=landmarkRoutes(rows,body?{width:0,height:0}:undefined);
-  valid(routes.length===targets.size&&routes.every(r=>targets.has(key(r.id,r.field))));
-  return {rows,body,capabilities,objects:new Set([...trackers,...routes.map(r=>r.id)])};
+  valid(routes.length+scriptTargets.size===targets.size&&routes.every(r=>targets.has(key(r.id,r.field))));
+  valid(rows.filter(c=>c.type==='builtin.fromScript').every(c=>[...scriptTargets.values()].includes(JSON.parse(c.parameters).name)));
+  return {rows,body,capabilities,scriptTargets,objects:new Set([...trackers,...routes.map(r=>r.id),...scriptTargets.keys()])};
+}
+
+export function faceMotionGraph(project:Project,scriptVariables?:ReadonlySet<string>){
+  const root=mainSourceScene(project);
+  if(!root||![171,178,181].includes(root.version))return;
+  const scope=patchProgramOwner(project,root.owner);
+  if(!scope)return;
+  try{
+    const graph=lower(project,root.scene.document,scope.program,scriptVariables);
+    if(!graph.body)return {...graph,document:root.scene.document};
+  }catch{/* Unsupported graphs keep their existing interpreters and source. */}
 }
 
 export async function compileLandmarks(core:CompatibilityCore,project:Project):Promise<NativeSparkExport|undefined>{

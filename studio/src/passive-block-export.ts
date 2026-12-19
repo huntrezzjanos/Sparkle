@@ -85,7 +85,32 @@ export async function compilePassiveBlocks(core:CompatibilityCore,project:Projec
     if(row.customPortValues===undefined)update([...path,'customPortValues'],{});
     else if(!empty(row.customPortValues))return;
   }
-  if(!instances.size)return;
+  if(!instances.size){
+    // A guide can leave its excluded sample in the library after the last
+    // instance is deleted. Do not compile that sample's legacy patch editor
+    // as part of the user's new model. Its complete source stays in saved.
+    const definitions=rows.filter(({row})=>row.modelName==='block_model');
+    const group=rows.find(({row})=>row.modelName==='block_documents_model');
+    const manifest=rows.find(({row})=>row.modelName==='manifest');
+    if(!manifest||!group||!definitions.length||kids(group.row).length!==definitions.length||
+      rows.some(({row})=>row.sectionFileLocation))return;
+    const refs=JSON.stringify(projectDoc);
+    for(const {row} of definitions){
+      const file=row.assetLocator;
+      if(!row.identifier||refs.split(JSON.stringify(row.identifier)).length!==2||
+        row.excludeDuringExport!==true||row.downloadable||!Array.isArray(row.instances)||row.instances.length||
+        !/^blocks\/[^/]+\/[^/]+\.arblock$/i.test(file)||!Object.hasOwn(files,file))return;
+      const folder=file.slice(0,file.lastIndexOf('/')+1);
+      if(rows.some(other=>other.row!==row&&typeof other.row.assetLocator==='string'&&other.row.assetLocator.startsWith(folder)))return;
+      for(const entry of Object.keys(files))if(entry.startsWith(folder))delete files[entry];
+    }
+    update([...group.path,'children'],undefined);
+    update([...manifest.path,'effectUsesBlocks'],false);
+    main['main.json']=strToU8(text);files[roots[0]]=zipSync(main,{level:1});
+    const copy=core.import(zipSync(files,{level:1}),project.name+'.arprojpkg');
+    if(copy.nodes.some(n=>n.model==='block_model'||n.model==='block_scene_model'))return;
+    return wrapUpdatedProfiles(await core.compileEffect(copy),saved);
+  }
   for(const {row,path} of rows){
     if(row.modelName!=='block_model')continue;
     const file=row.assetLocator;

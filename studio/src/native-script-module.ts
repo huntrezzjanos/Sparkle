@@ -2,6 +2,13 @@ import {parse} from 'acorn';
 
 type Ast={type:string;start:number;end:number;[key:string]:any};
 const nativeModules=new Set(['Scene','Patches','Reactive','FaceTracking','NativeUI','Textures','Diagnostics']);
+const prefix='this.exportedVariables=(function(){\n"use strict";\n',suffix='\nreturn {};\n})();\n';
+
+/** Only the module shape produced by this writer. The returned text still
+ * goes through the restricted signal AST interpreter, never eval(). */
+export function deviceModuleSource(program:string){
+  if(program.startsWith(prefix)&&program.endsWith(suffix))return program.slice(prefix.length,-suffix.length);
+}
 
 /** Build a self-contained CommonJS side-effect module for Spark's native JS
  * loader. Native imports stay external. Unresolved project imports and syntax
@@ -68,7 +75,7 @@ export function nativeSideEffectModule(source:string){
     body=body.slice(0,declaration.start)+'var'+body.slice(declaration.start+5);
   // Parse the exact generated wrapper in strict ES5 mode. Spark v181's own
   // webpack output is a strict ES5 module using require() and exportedVariables.
-  const program='this.exportedVariables=(function(){\n"use strict";\n'+body+'\nreturn {};\n})();\n';
+  const program=prefix+body+suffix;
   try{parse(program,{ecmaVersion:5});}catch{throw Error('The script uses syntax outside the verified ES5 native profile.');}
   return {bytes:new TextEncoder().encode(program),modules:[...modules]};
 }

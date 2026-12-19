@@ -620,11 +620,11 @@ export class Viewport {
     const selectedObject=this.nodeGroups.get(this.selected);if(this.selection&&selectedObject)this.selection.visible=this.selectedGuideEnabled(selectedObject)&&this.visible(selectedObject);
     if(this.compiledWarp)this.warpPositions=frame?.positions;
     for(const rig of this.trackedBlocks)rig.update(frame);
-    if(!frame){this.surfacePatches?.facePose();this.eyelidTransforms?.sampleParticles();this.scriptPositions?.apply(this.scriptPositions.bindings,undefined,timeMs);this.retouch?.track(undefined);this.facePaint?.reset();this.resetSolidColorPaint();this.resetWarheadMakeupPaint();this.selection?.update();return;}
+    if(!frame){this.landmarkMotion?.reset();this.surfacePatches?.facePose();this.eyelidTransforms?.sampleParticles();this.scriptPositions?.apply(this.scriptPositions.bindings,undefined,timeMs);this.retouch?.track(undefined);this.facePaint?.reset();this.resetSolidColorPaint();this.resetWarheadMakeupPaint();this.selection?.update();return;}
     this.retouch?.track(frame.positions);
     applyFaceSurfaces(this.firstFaceSurfaces,frame);
     applyFacePositions(this.facePositions,frame.positions);
-    this.landmarkMotion?.update(frame.positions);
+    this.landmarkMotion?.update(frame.positions,frame.matrix,timeMs);
     this.surfacePatches?.facePose(frame.matrix);
     this.eyelidTransforms?.update(frame.positions,this.surfacePatches?.usesBlink||this.screenCanvas?.usesBlink,frame.matrix);
     this.eyelidMaterials?.update(frame.positions);
@@ -733,6 +733,8 @@ export class Viewport {
   }
   resetMotion(){
     for(const rig of this.trackedBlocks)rig.update(null);
+    this.landmarkMotion?.reset();
+    this.scriptPositions?.apply(this.scriptPositions.bindings,undefined,0);
     this.bodyMotion?.reset();
     this.screenCanvas?.body?.reset();
     this.feedback?.reset();
@@ -787,7 +789,7 @@ export class Viewport {
     if(this.compiledWarp)this.warpPositions=frame.positions;
     applyFaceSurfaces(this.firstFaceSurfaces,frame);
     applyFacePositions(this.facePositions,frame.positions);
-    this.landmarkMotion?.update(frame.positions);
+    this.landmarkMotion?.update(frame.positions,frame.matrix,1000*this.motionFrame/this.motion.fps);
     this.surfacePatches?.facePose(frame.matrix);
     this.eyelidTransforms?.update(frame.positions,this.surfacePatches?.usesBlink||this.screenCanvas?.usesBlink,frame.matrix);
     this.eyelidMaterials?.update(frame.positions);
@@ -1658,7 +1660,18 @@ export class Viewport {
     if(compiledDocument)this.bodyMotion=compiledBodyPositions(project,this.nodeGroups);
     applyEyeBindings(this.sourceEyes);
     this.scriptPositions=undefined;
-    if(this.core&&!compiledDocument&&project.nodes.some(n=>n.model==='script_patch_read_variable_model')){
+    if(!compiledDocument&&project.nodes.some(n=>n.model==='script_read_variable_patch_model'||
+      n.model==='template_patch_model'&&/builtin\.(?:expSmoothScalar|group\.shaderVectorUnpack|mathAbs)/.test(n.properties_json)||
+      n.model==='consumer_patch_model'&&/"objectProperty"\s*:\s*(?:3\b|"rotation")/.test(n.properties_json))){
+      const {faceMotionGraph}=await import('./landmark-export');
+      if(generation!==this.generation)return;
+      const names=new Set(project.nodes.filter(n=>n.model==='script_patch_read_variable_model'&&
+        n.document===project.package?.root_document&&JSON.parse(n.properties_json).type===4).map(n=>n.name));
+      const graph=faceMotionGraph(project,names);
+      if(graph)this.landmarkMotion=compiledLandmarks(project,this.nodeGroups,graph.rows,graph.document);
+    }
+    if(this.core&&project.nodes.some(n=>compiledDocument?n.document===compiledDocument&&n.model==='component'&&
+      n.properties_json.includes('builtin.fromScript'):n.model==='script_patch_read_variable_model')){
       const runtime=await import('./script-vector-patches');
       if(generation!==this.generation)return;
       const bindings=runtime.scriptVectorPatches(project,this.core,this.nodeGroups,status.errors);

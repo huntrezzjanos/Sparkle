@@ -1,4 +1,5 @@
 import {publicAsset} from './public-asset';
+import {resolveCompiledSkins} from './skin-palette';
 import {bodyManifestUpdate} from './body-ports';
 import {withImageCollections} from './source-scene';
 import {projectAuthoredPbrFaceImages} from './authored-pbr-face-image';
@@ -207,6 +208,7 @@ export class CompatibilityCore {
       if(!result.ok)throw new Error(result.error);
       if(operation==='compat_import'||operation==='compat_edit'||operation==='compat_add'||operation==='compat_new'){
         projectAuthoredPbrFaceImages(result.project as Project);
+        resolveCompiledSkins(result.project as Project);
       }else if(operation==='compat_asset_author'){
         projectAuthoredPbrFaceImages((result.result as {project:Project}).project);
       }
@@ -247,6 +249,13 @@ export class CompatibilityCore {
     return result;
   }
   private async compileSourceProfiles(project:Project):Promise<NativeSparkExport>{
+    if(!project.preview.compiled_document&&project.source_extension==='arprojpkg'&&project.versions.length===1&&
+       [171,178,181].includes(project.versions[0])&&project.preview.nodes.some(n=>n.model==='skeleton')&&
+       !project.nodes.some(n=>n.model==='script')){
+      const {compileSkinEffect}=await import('./skin-export');
+      const result=await compileSkinEffect(this,project);
+      if(result)return result;
+    }
     // Active linked blocks must compile against the original, lossless port
     // values. Avoid importing and re-saving a temporary shader-free archive.
     if(!project.preview.compiled_document&&project.source_extension==='arprojpkg'&&project.versions.length===1&&
@@ -280,7 +289,7 @@ export class CompatibilityCore {
         if(output)return output;
       }
       if(!project.preview.compiled_document&&project.source_extension!=='arexport'&&project.versions.length===1&&
-         project.versions[0]===171&&project.nodes.some(n=>n.model==='block_scene_model')){
+         project.versions[0]===171&&project.nodes.some(n=>n.model==='block_scene_model'||n.model==='block_model')){
         const {compilePassiveBlocks}=await import('./passive-block-export');
         const output=await compilePassiveBlocks(this,project);
         if(output)return output;

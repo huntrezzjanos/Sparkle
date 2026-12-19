@@ -3,6 +3,9 @@ import {parse} from 'acorn';
 import {Matrix4,Object3D,Vector3} from 'three';
 import type {CompatibilityCore,Project} from './core';
 import {assetBytes} from './compiled-values';
+import {deviceModuleSource} from './native-script-module';
+import {transformPort} from './transform-ports';
+import type {Component} from './compiled-landmarks';
 
 // Interpret the declarative signal operations used by stock scene scripts.
 // Expressions can refer only to the modules and scene objects resolved here.
@@ -18,7 +21,7 @@ type Output={name:string;signal:PointSignal};
 const unsupported=():never=>{throw Error('Unsupported scene-script expression');};
 const sceneObject=(v:Value):v is Object3D=>typeof v==='object'&&'isObject3D' in v&&v.isObject3D===true;
 
-function compile(text:string,names:Map<string,Object3D[]>):Output[]{
+function compile(text:string,names:Map<string,Object3D[]>,device=false):Output[]{
   if(text.length>65536)return [];
   const statements=(parse(text,{ecmaVersion:2020}) as unknown as {body:Syntax[]}).body;
   const functions=new Map(statements.filter(s=>s.type==='FunctionDeclaration').map(s=>[s.id?.name,s]));
@@ -90,7 +93,7 @@ function compile(text:string,names:Map<string,Object3D[]>):Output[]{
   function execute(body:Syntax[],env:Map<string,Value>){
     for(const s of body){
       if(s.type==='FunctionDeclaration'||s.type==='EmptyStatement')continue;
-      if(s.type==='VariableDeclaration'&&s.kind==='const'){
+      if(s.type==='VariableDeclaration'&&(s.kind==='const'||device&&s.kind==='var')){
         for(const v of s.declarations??[]){
           if(v.id?.type!=='Identifier'||!v.id.name||!v.init||env.has(v.id.name))return unsupported();
           env.set(v.id.name,read(v.init,env));
@@ -103,8 +106,81 @@ function compile(text:string,names:Map<string,Object3D[]>):Output[]{
 }
 
 interface Binding {object:Object3D;signal:PointSignal;previous?:Vector3;time?:number}
+
+// Native connections run from a named Vec3 output through a point splitter
+// to three distinct setters. No implicit lookup by artwork or object name.
+export function vectorTargets(rows:Component[]){
+  const targets=new Map<string,string>(),seen=new Set<string>();
+  const byId=new Map(rows.map(c=>[c.identifier,c]));
+  if(byId.size!==rows.length||rows.length>32768)return targets;
+  const splits=new Map<string,Map<string,string>>();
+  for(const c of rows){
+    const m=/^builtin\.sceneObjectPosition([XYZ])$/.exec(c.type);if(!m)continue;
+    const id=JSON.parse(c.parameters).identifier,axis=m[1].toLowerCase(),k=JSON.stringify([id,axis]);
+    if(seen.has(k))return new Map<string,string>();
+    seen.add(k);
+    const input=c.inputs?.length===1&&c.inputs[0].name==='signal'?c.inputs[0].connection:undefined;
+    if(typeof id!=='string'||!id||input?.portName!==axis)continue;
+    const axes=splits.get(id)??new Map<string,string>();
+    axes.set(axis,input.componentIdentifier);splits.set(id,axes);
+  }
+  for(const [id,axes] of splits){
+    if(axes.size!==3||new Set(axes.values()).size!==1)continue;
+    const split=byId.get(axes.get('x')!);
+    if(split?.type!=='builtin.pointSignal'||split.inputs.length!==1||split.inputs[0].name!=='point')continue;
+    const wire=split.inputs[0].connection,from=byId.get(wire.componentIdentifier);
+    if(wire.portName!=='output'||from?.type!=='builtin.fromScript'||from.inputs.length)continue;
+    const p=JSON.parse(from.parameters);
+    if(p.type==='Vec3'&&typeof p.name==='string'&&p.name)targets.set(id,p.name);
+  }
+  return targets;
+}
+
+function groupNames(project:Project,groups?:Map<string,Object3D>){
+  const names=new Map<string,Object3D[]>();
+  for(const node of project.preview.nodes){
+    const group=groups?groups.get(node.id):new Object3D();
+    if(group){const list=names.get(node.name)??[];list.push(group);names.set(node.name,list);}
+  }
+  return names;
+}
+export function vectorOutputNames(project:Project,source:string,program:Uint8Array){
+  const names=groupNames(project),text=deviceModuleSource(new TextDecoder().decode(program));
+  if(!text)return;
+  const authored=compile(source,names),device=compile(text,names,true);
+  const outputs=new Set(authored.map(o=>o.name));
+  if(authored.length&&outputs.size===authored.length&&device.length===authored.length&&
+    authored.every((o,i)=>o.name===device[i].name))return outputs;
+}
+
+function deviceVectors(project:Project,core:CompatibilityCore,groups:Map<string,Object3D>):Binding[]{
+  const doc=project.preview.compiled_document!,rows=project.nodes.filter(n=>n.document===doc);
+  const scripts=rows.filter(n=>n.model==='script');
+  if(scripts.length!==1||!project.package)return [];
+  const path=JSON.parse(scripts[0].properties_json).fileName;
+  if(typeof path!=='string'||!/^[-\w.]+\.js$/i.test(path))return [];
+  const scene=JSON.parse(project.source_documents[doc].original_json);
+  const signals=scene.children.filter((n:Component)=>n.modelName==='components');
+  if(signals.length!==1||!Array.isArray(signals[0].children))return [];
+  const targets=vectorTargets(signals[0].children);
+  if(!targets.size)return [];
+  const asset=core.packageAssets(project.package,[path])[path];
+  if(!asset||asset.bytes>65536)return [];
+  const source=deviceModuleSource(new TextDecoder('utf-8',{fatal:true}).decode(assetBytes(asset.data_hex)));
+  if(!source)return [];
+  const outputs=compile(source,groupNames(project,groups),true),bindings:Binding[]=[];
+  for(const [id,name] of targets){
+    const nodes=rows.filter(r=>r.identifier===id&&groups.has(r.id)),outputsForName=outputs.filter(o=>o.name===name);
+    if(nodes.length===1&&outputsForName.length===1)bindings.push({object:groups.get(nodes[0].id)!,signal:outputsForName[0].signal});
+  }
+  return bindings;
+}
 export function scriptVectorPatches(project:Project,core:CompatibilityCore,groups:Map<string,Object3D>,issues:string[]=[]):Binding[]{
-  if(!project.package||project.preview.compiled_document)return [];
+  if(!project.package)return [];
+  if(project.preview.compiled_document){
+    try{return deviceVectors(project,core,groups);}
+    catch{issues.push('The device script vector connection could not be read.');return [];}
+  }
   const bindings:Binding[]=[];
   for(const document of project.nodes.filter(n=>n.model==='document'&&n.pointer==='')){
     const scope=patchProgramOwner(project,document);if(!scope)continue;
@@ -138,8 +214,8 @@ export function scriptVectorPatches(project:Project,core:CompatibilityCore,group
       for(const reader of patches.filter((p:{modelName:string;object:string})=>p.modelName==='script_read_variable_patch_model'&&p.object===bridge.identifier)){
         for(const edge of vp.connections.filter((e:{fromPatch:string;fromPort:string})=>e.fromPatch===reader.identifier&&e.fromPort===vars[0].identifier)){
           const sink=patches.find((p:{identifier:string})=>p.identifier===edge.toPatch);
-          if(sink?.modelName!=='consumer_patch_model'||sink.objectProperty!==1||edge.toPort!=='101')continue;
-          const writers=patches.filter((p:{modelName:string;object:string;objectProperty:number;identifier:string})=>p.modelName===sink.modelName&&p.object===sink.object&&p.objectProperty===1&&connections.some((e:{toPatch:string;toPort:string})=>e.toPatch===p.identifier&&e.toPort==='101'));
+          if(!sink||transformPort(sink)!=='position'||edge.toPort!=='101')continue;
+          const writers=patches.filter((p:{modelName:string;object:string;objectProperty:number;identifier:string})=>p.object===sink.object&&transformPort(p)==='position'&&connections.some((e:{toPatch:string;toPort:string})=>e.toPatch===p.identifier&&e.toPort==='101'));
           if(writers.length!==1||vp.connections.filter((e:{toPatch:string;toPort:string})=>e.toPatch===sink.identifier&&e.toPort==='101').length!==1)continue;
           const targets=rows.filter(r=>r.identifier===sink.object&&groups.has(r.id));
           if(targets.length===1)bindings.push({object:groups.get(targets[0].id)!,signal:output.signal});
