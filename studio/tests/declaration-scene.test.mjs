@@ -14,6 +14,7 @@ globalThis.fetch=async url=>{
 after(()=>{globalThis.fetch=originalFetch;return server.close();});
 const {CompatibilityCore}=await server.ssrLoadModule('/src/core.ts');
 const {compileDeclarationScene}=await server.ssrLoadModule('/src/declaration-scene.ts');
+const {landmarkRoutes}=await server.ssrLoadModule('/src/compiled-landmarks.ts');
 const core=await CompatibilityCore.load(await readFile('public/studio-core.wasm'));
 const read=b=>JSON.parse(strFromU8(b));
 const fixture=async name=>readFile('src/artwork/templates/'+name+'.arprojpkg');
@@ -62,6 +63,85 @@ for(const name of ['facedecoration','headdecoration'])test(name+' lowers the v95
       const src=byId(doc,tex.identifier);
       assert.deepEqual(scene[tex.fileName],files[key.slice(0,key.lastIndexOf('/')+1)+src.assetLocator]);
     }
+  }
+});
+// Exercise the same top-level dispatch as File > Export Effect. A host
+// can contain both a passive v95 object and a live v171 landmark graph.
+for(const [name,vertex,offset] of [['facedecoration',239,[0,0,0]],['headdecoration',347,[0,.06,-.1]]]){
+  test(name+' exports edited geometry with live tracking on every profile through the Studio command',async()=>{
+    const p=core.import(await fixture(name),name+'.arprojpkg');
+    const block=p.nodes.find(n=>n.model==='block_scene_model');
+    const transform={...JSON.parse(block.properties_json).transform,x:.027};
+    const saved=core.exportNative(core.edit(p,block.id,JSON.stringify({transform})));
+    const reopened=core.import(saved.bytes,'Reopened.arprojpkg');
+    const output=unzipSync((await core.compileEffect(reopened)).bytes);
+    const header=read(output['export.json']);
+    assert.deepEqual(output[header.files.project],saved.bytes);
+    for(const profile of ['basic','pvr','etc']){
+      const files=unzipSync(output[header.files[profile]]);
+      const main=read(files['main.json']),manifest=read(files['manifest.json']);
+      near(byId(main,block.identifier).transform.x,.027);
+      for(const flag of ['faceTracker','facialGestureRecognition','variadicMath','componentEvaluation']){
+        assert.ok(header.capabilities.includes(flag),flag);
+        assert.ok(manifest.capabilities.some(c=>c.name===flag),flag);
+      }
+      const routes=landmarkRoutes(find(main,'components').children);
+      assert.equal(routes.length,2);
+      const motion=routes.find(r=>r.field==='Position'),size=routes.find(r=>r.field==='Scale');
+      const points=new Float32Array(1293*3);
+      points[1264*3]=-1;points[1284*3]=1;
+      for(const gap of [0,1,2,0]){
+        const value=[.01+gap*.05,-.022,.006];
+        points.set(value,vertex*3);points[3*3+1]=gap;
+        motion.signal.sample(points).forEach((n,i)=>near(n,value[i]+offset[i]));
+        size.signal.sample(points).forEach((n,i)=>near(n,(i?1.1:1.15)-gap*.05));
+      }
+    }
+  });
+}
+
+test('following the decoration guide keeps the imported model live and the unused placeholder editable',async t=>{
+  // The OBJ importer uses the browser FileReader contract via GLTFExporter.
+  const globals=['window','FileReader'].map(key=>[key,Object.getOwnPropertyDescriptor(globalThis,key)]);
+  t.after(()=>{for(const [key,desc] of globals)if(desc)Object.defineProperty(globalThis,key,desc);else delete globalThis[key];});
+  globalThis.window={};
+  globalThis.FileReader=class {async readAsArrayBuffer(blob){this.result=await blob.arrayBuffer();this.onloadend?.();}};
+  const {importModelFile,instantiateModel}=await server.ssrLoadModule('/src/captured-model-import.ts');
+  const {editSceneObject}=await server.ssrLoadModule('/src/scene-edit.ts');
+  for(const name of ['facedecoration','headdecoration']){
+    const original=core.import(await fixture(name),name+'.arprojpkg');
+    const obj='o Sample\nv 0 0 .02\nv .04 0 .02\nv 0 .04 .02\nf 1 2 3\n';
+    const {project:library,select}=await importModelFile(core,original,new File([obj],'Sample.obj'),false);
+    const master=library.nodes.find(n=>n.id===select),parent=library.nodes.find(n=>n.name==='dragHere');
+    const {project:placed}=instantiateModel(core,library,master,parent.id);
+    const old=placed.nodes.find(n=>n.name==='deleteMe');
+    const {project:edited}=editSceneObject(core,placed,old,'delete');
+    const saved=core.exportNative(edited),p=core.import(saved.bytes,'Reopened.arprojpkg');
+    const replacement=p.nodes.find(n=>n.model==='3_d_object_instance_model'&&n.name==='Sample');
+    assert.ok(replacement);
+    assert.equal(p.nodes.find(n=>n.id===replacement.parent).identifier,parent.identifier);
+    assert.ok(p.nodes.some(n=>n.model==='block_model'&&JSON.parse(n.properties_json).instances.length===0));
+    const source=unzipSync(saved.bytes);
+    assert.equal(strFromU8(source['objects/Sample/Sample.obj']),obj);
+    const archived=Object.keys(source).find(key=>key.endsWith('.arblock'));
+    assert.deepEqual(source[archived],unzipSync(await fixture(name))[archived]);
+    const result=unzipSync((await core.compileEffect(p)).bytes),header=read(result['export.json']);
+    assert.deepEqual(result[header.files.project],saved.bytes);
+    for(const target of ['basic','pvr','etc']){
+      const device=unzipSync(result[header.files[target]]),scene=read(device['main.json']);
+      assert.equal(byId(scene,old.identifier),undefined);
+      const model=byId(byId(scene,parent.identifier),replacement.identifier);
+      assert.ok(device[byId(scene,find(model,'mesh').prefabIdentifier).fileName]);
+      const motion=landmarkRoutes(find(scene,'components').children);
+      assert.equal(motion.length,2);
+      assert.ok(motion.some(r=>r.id===parent.identifier&&r.field==='Position'));
+    }
+    // A stale instance list must not be used to decide that the block is unused.
+    const key=Object.keys(source).find(k=>k.endsWith('.arproj'));
+    const packed=unzipSync(source[key]),root=read(packed['main.json']);
+    find(root,'block_model').instances=[old.identifier];
+    packed['main.json']=strToU8(JSON.stringify(root));source[key]=zipSync(packed);
+    assert.equal(await compileDeclarationScene(core,core.import(zipSync(source),'Stale.arprojpkg')),undefined);
   }
 });
 test('a live script reference, interactive block or unavailable JPEG must never be dropped',async()=>{

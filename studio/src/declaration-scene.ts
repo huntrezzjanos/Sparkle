@@ -43,7 +43,7 @@ function jpeg(texture:Row,material:Row,file:Uint8Array):Image|undefined{
 // script port, or an interactive block as a static decoration.
 function prepare(core:CompatibilityCore,project:Project){
   if(project.preview.compiled_document||project.source_extension==='arexport'||!project.versions.includes(171)||
-    !project.nodes.some(n=>n.model==='block_scene_model'))return;
+    !project.nodes.some(n=>n.model==='block_model'))return;
   const saved=core.exportNative(project);
   if(saved.extension!=='arprojpkg')return;
   const outer=unzipSync(saved.bytes),key=one(Object.keys(outer).filter(k=>/\.arproj$/i.test(k)));
@@ -54,7 +54,8 @@ function prepare(core:CompatibilityCore,project:Project){
   const scripts=one(group(root,'scripts_model')),blocks=one(group(root,'block_documents_model'));
   const bridge=scripts&&one(children(scripts)),definition=blocks&&one(children(blocks));
   if(!blocks||bridge?.modelName!=='script_bridging_variables_model'||definition?.modelName!=='block_model'||
-    definition.downloadable||definition.excludeFromPackage||!definition.isExternalAsset||definition.instances?.length!==1)return;
+    definition.downloadable||definition.excludeFromPackage||!definition.isExternalAsset||
+    !Array.isArray(definition.instances)||definition.instances.length>1)return;
   const declarations=new Set<string>();
   for(const v of children(bridge)){
     if(v.modelName!=='script_patch_read_variable_model'||v.type!==4||typeof v.identifier!=='string'||children(v).length)return;
@@ -74,7 +75,31 @@ function prepare(core:CompatibilityCore,project:Project){
     if(g.modelName==='scripts_model'&&children(g).every(c=>c.modelName==='script_bridging_variables_model'&&!children(c).length))continue;
     if(!['scene','layers','textures','materials','prefabs','asset_collections_model','3_d_objects_model'].includes(g.modelName))return;
   }
-  const all=[...walk(root)],nodes=[...walk(doc)],host=one(all.filter(n=>n.modelName==='block_scene_model'));
+  const all=[...walk(root)],nodes=[...walk(doc)],hosts=all.filter(n=>n.modelName==='block_scene_model');
+  if(hosts.length!==definition.instances.length)return;
+  const finish=(image?:Image)=>{
+    delete blocks.children;delete bridge.children;
+    root.visual_programming={graphs:[],patches:[],connections:[]};
+    const manifest=one(group(root,'manifest'));
+    if(!manifest)return;
+    for(const key of ['effectUsesBlocks','effectUsesFacialGestureRecognition','effectUsesVariadicMath','effectUsesComponentEvaluation'])manifest[key]=false;
+    // Previously imported OBJ files may have a disabled PBR switch on a
+    // Phong material. Omit that redundant default only on the device copy.
+    for(const n of all)if(n.modelName==='dependent_material_model'&&n.vertexColorEnabled===false)delete n.vertexColorEnabled;
+    inner['main.json']=encode(root);outer[key]=zipSync(inner,{level:0});
+    return {copy:core.import(zipSync(outer,{level:0}),project.name+'.arprojpkg'),image,saved};
+  };
+  if(!hosts.length){
+    // Following the template's guide removes the placeholder from the
+    // scene, but keeps its definition and sources in the editable library.
+    // An uninstantiated block must not reappear alongside the new model.
+    if(!definition.identifier||refs.split(JSON.stringify(definition.identifier)).length!==2||
+      !all.some(n=>n.modelName==='3_d_object_instance_model')||
+      all.some(n=>n!==definition&&typeof n.assetLocator==='string'&&n.assetLocator.startsWith(folder)))return;
+    for(const file of Object.keys(outer))if(file.startsWith(folder))delete outer[file];
+    return finish();
+  }
+  const host=one(hosts);
   const mount=one(nodes.filter(n=>n.modelName==='block_root_object_model'));
   if(!host||definition.instances[0]!==host.identifier||children(host).length||Object.keys(host.customPortValues??{}).length||
     !mount||mount.hidden||mount.cameraVisibility!==3||mount.outputVisibility!==3||
@@ -127,13 +152,7 @@ function prepare(core:CompatibilityCore,project:Project){
     delete outer[k];
   }
   host.modelName='sceneObject';host.children=[branch];delete host.customPortValues;
-  delete blocks.children;delete bridge.children;
-  root.visual_programming={graphs:[],patches:[],connections:[]};
-  const manifest=one(group(root,'manifest'));
-  if(!manifest)return;
-  for(const key of ['effectUsesBlocks','effectUsesFacialGestureRecognition','effectUsesVariadicMath','effectUsesComponentEvaluation'])manifest[key]=false;
-  inner['main.json']=encode(root);outer[key]=zipSync(inner,{level:0});
-  return {copy:core.import(zipSync(outer,{level:0}),project.name+'.arprojpkg'),image,saved};
+  return finish(image);
 }
 
 // Only for the intermediate device scene. Final output must include the

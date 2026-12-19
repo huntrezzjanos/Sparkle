@@ -61,6 +61,10 @@ export function normalizeStaticBlock(doc:Row){
 }
 
 export async function compilePassiveBlocks(core:CompatibilityCore,project:Project){
+  // A static mesh inside a block can still belong to a live face graph.
+  // The static writer rejects the host's script declarations before the
+  // landmark writer can verify their references and emit the live signals.
+  if(project.nodes.some(n=>n.model==='script_patch_read_variable_model'))return;
   const saved=core.exportNative(project);
   if(saved.extension!=='arprojpkg')return;
   const files=await unpack(saved.bytes);

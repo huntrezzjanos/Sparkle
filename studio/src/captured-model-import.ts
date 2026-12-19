@@ -20,7 +20,10 @@ function materialRecord(mat:StaticSurfaceMaterial,collection:string,names:Set<st
   const d=pbr?defaults.pbr:defaults.phong;
   const name=unique(mat.name||'material',names),encoding=d.colorEncoding;
   const emissive='emissive' in mat?mat.emissive:new THREE.Color(0);
-  return {...d,name,identifier:nativeId(d.modelName),sourceIdentifier:collection,vertexColorEnabled:mat.vertexColors,
+  // Spark's Phong record has no disabled vertex-color field. Supplying the
+  // PBR-only default here prevents an otherwise valid OBJ from exporting.
+  return {...d,name,identifier:nativeId(d.modelName),sourceIdentifier:collection,
+    ...(pbr||mat.vertexColors?{vertexColorEnabled:mat.vertexColors}:{}),
     blendMode:mat.transparent?5:4,alphaTestEnabled:mat.alphaTest>0,alphaTestThreshold:mat.alphaTest,doubleSided:mat.side===THREE.DoubleSide,
     emissiveEnabled:emissive.r+emissive.g+emissive.b>0,emissiveFactor:color(emissive,encoding),transparency:mat.opacity,
     ...(pbr?{baseColorFactor:color(mat.color,encoding),metallicFactor:mat.metalness,roughnessFactor:mat.roughness}:
