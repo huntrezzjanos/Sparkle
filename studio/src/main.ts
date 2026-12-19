@@ -1123,7 +1123,7 @@ function renderModernPatchValues(node:SceneNode){
     }else if(/^vec[234]$/.test(type)&&Array.isArray(payload)&&payload.length===Number(type.slice(3))&&payload.every(v=>typeof v==='number')){
       if(port.kind==='color'&&type==='vec4'&&payload.slice(0,3).every(v=>v>=0&&v<=1)){
         const swatch=document.createElement('input');swatch.type='color';
-        swatch.setAttribute('aria-label',port.label+' color');
+        swatch.setAttribute('aria-label',/\bcolor$/i.test(port.label)?port.label:port.label+' color');
         swatch.value='#'+payload.slice(0,3).map(v=>Math.round(v*255).toString(16).padStart(2,'0')).join('');
         swatch.onchange=()=>saveValue(portId,type,[1,3,5].map(i=>parseInt(swatch.value.slice(i,i+2),16)/255).concat(payload[3]));
         section.append(swatch);

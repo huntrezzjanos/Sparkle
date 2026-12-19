@@ -258,6 +258,12 @@ export class CompatibilityCore {
     }
     try{return await this.compileOriginal(project);}
     catch(error){
+      if(error instanceof Error&&(/^Source compilation does not support executable script .+; its bridge behavior must be lowered first\.$/.test(error.message)||
+        error.message==='Unverified v181 script record script_bridging_variables_model.')){
+        const {compileNativeScriptEffect}=await import('./native-script-export');
+        const result=await compileNativeScriptEffect(this,project);
+        if(result)return result;
+      }
       if(error instanceof Error&&error.message==='Non-default diffuseTextureTransform requires a verified texture transform conversion.'){
         const {compileTiledRectangles}=await import('./rectangle-texture-export');
         const result=await compileTiledRectangles(this,project);

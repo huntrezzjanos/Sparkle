@@ -1,5 +1,5 @@
 {
-  "origin": "https://6b26f949b489910f18512822--huntrezz.netlify.app",
+  "origin": "https://6b26fd176f38f48707ee3193--huntrezz.netlify.app",
   "files": {
     "public/assets/face/f14fa13a969c4e1c6cb342b83a1f8a52f9a3f3436d178c88cef91d555c242e7f.bin": {
       "path": "/sparkle/assets/face/f14fa13a969c4e1c6cb342b83a1f8a52f9a3f3436d178c88cef91d555c242e7f.bin",
@@ -82,87 +82,87 @@
       "sha256": "6f4514b96b7f08ff05ce969ade2bc9cd565db2786b433f952c864d65a0ebced8"
     },
     "src/artwork/layout-controls/stack_align_bottom.png": {
-      "path": "/sparkle/assets/spark-authoring-C8dHRyO1.js",
+      "path": "/sparkle/assets/spark-authoring-i_TKyoVa.js",
       "sha256": "41d2704741e53d351dc9f06ac34d8716b0aeebbb027215694d572db162d40d4b",
-      "offset": 149380,
+      "offset": 134136,
       "encodedBytes": 152
     },
     "src/artwork/layout-controls/stack_align_centre.png": {
-      "path": "/sparkle/assets/spark-authoring-C8dHRyO1.js",
+      "path": "/sparkle/assets/spark-authoring-i_TKyoVa.js",
       "sha256": "99732f75318ac1557fe08c997fbeb032ab432a0a26c56a3309a7ad15d33fe249",
-      "offset": 149560,
+      "offset": 134316,
       "encodedBytes": 156
     },
     "src/artwork/layout-controls/stack_align_left.png": {
-      "path": "/sparkle/assets/spark-authoring-C8dHRyO1.js",
+      "path": "/sparkle/assets/spark-authoring-i_TKyoVa.js",
       "sha256": "4010086b7d27cedddc6cbca35f30cfcb3177b7269979f4fafa0120ed62a90a0f",
-      "offset": 149744,
+      "offset": 134500,
       "encodedBytes": 156
     },
     "src/artwork/layout-controls/stack_align_middle.png": {
-      "path": "/sparkle/assets/spark-authoring-C8dHRyO1.js",
+      "path": "/sparkle/assets/spark-authoring-i_TKyoVa.js",
       "sha256": "1c71d10670081db116e0b5e3ffb0c6108a0bd83c8f3bda9a6077c13fdea1bcdd",
-      "offset": 149928,
+      "offset": 134684,
       "encodedBytes": 140
     },
     "src/artwork/layout-controls/stack_align_right.png": {
-      "path": "/sparkle/assets/spark-authoring-C8dHRyO1.js",
+      "path": "/sparkle/assets/spark-authoring-i_TKyoVa.js",
       "sha256": "530eda3cdfd898ccacff42bc87a3456f4d49714a65ceab2504b45dd35c5621ed",
-      "offset": 150096,
+      "offset": 134852,
       "encodedBytes": 156
     },
     "src/artwork/layout-controls/stack_align_top.png": {
-      "path": "/sparkle/assets/spark-authoring-C8dHRyO1.js",
+      "path": "/sparkle/assets/spark-authoring-i_TKyoVa.js",
       "sha256": "1429a5cf00617f66e6f7d9f0238a7ce96685d8c3893cc1994cd769f49801ef18",
-      "offset": 150280,
+      "offset": 135036,
       "encodedBytes": 140
     },
     "src/artwork/layout-controls/stack_horizontal.png": {
-      "path": "/sparkle/assets/spark-authoring-C8dHRyO1.js",
+      "path": "/sparkle/assets/spark-authoring-i_TKyoVa.js",
       "sha256": "c0e28ecfa25a31d0f13c71cee4710914600477ed267455b8cc9c492a81ee6b83",
-      "offset": 150448,
+      "offset": 135204,
       "encodedBytes": 172
     },
     "src/artwork/layout-controls/stack_vertical.png": {
-      "path": "/sparkle/assets/spark-authoring-C8dHRyO1.js",
+      "path": "/sparkle/assets/spark-authoring-i_TKyoVa.js",
       "sha256": "453e017ca22f36fea6661bfef9f7d974d4139db7b00b4895b46efb7faff5ae10",
-      "offset": 150648,
+      "offset": 135404,
       "encodedBytes": 180
     },
     "src/artwork/layout-controls/text_align_horizontal_center.png": {
-      "path": "/sparkle/assets/spark-authoring-C8dHRyO1.js",
+      "path": "/sparkle/assets/spark-authoring-i_TKyoVa.js",
       "sha256": "6b73f6aef0585ea85f6ccdeb5bbff53fe89e576aff7384790c4c24138e16c0cf",
-      "offset": 150856,
+      "offset": 135612,
       "encodedBytes": 152
     },
     "src/artwork/layout-controls/text_align_horizontal_left.png": {
-      "path": "/sparkle/assets/spark-authoring-C8dHRyO1.js",
+      "path": "/sparkle/assets/spark-authoring-i_TKyoVa.js",
       "sha256": "0f59c7fc376475cd42f5bad2e86377c90fd77b6da60037652e85c8c4f127c6c6",
-      "offset": 151036,
+      "offset": 135792,
       "encodedBytes": 148
     },
     "src/artwork/layout-controls/text_align_horizontal_right.png": {
-      "path": "/sparkle/assets/spark-authoring-C8dHRyO1.js",
+      "path": "/sparkle/assets/spark-authoring-i_TKyoVa.js",
       "sha256": "6f7245e992f1d695c2954963767b645a72b90df616a217624ce74f4f039df3ae",
-      "offset": 151212,
+      "offset": 135968,
       "encodedBytes": 148
     },
     "src/artwork/layout-controls/text_align_vertical_bottom.png": {
-      "path": "/sparkle/assets/spark-authoring-C8dHRyO1.js",
+      "path": "/sparkle/assets/spark-authoring-i_TKyoVa.js",
       "sha256": "c5fc9034927b972925f9c55a35cecda32ee2339ef02e653fe40e739aacb151fc",
-      "offset": 151388,
+      "offset": 136144,
       "encodedBytes": 156
     },
     "src/artwork/layout-controls/text_align_vertical_middle.png": {
-      "path": "/sparkle/assets/spark-authoring-C8dHRyO1.js",
+      "path": "/sparkle/assets/spark-authoring-i_TKyoVa.js",
       "sha256": "054797f0302843d010aaf62f2fd008e6d9c135e9dabb5f3915d0b19c434ab41c",
-      "offset": 151572,
+      "offset": 136328,
       "encodedBytes": 156
     },
     "src/artwork/layout-controls/text_align_vertical_top.png": {
-      "path": "/sparkle/assets/spark-authoring-C8dHRyO1.js",
+      "path": "/sparkle/assets/spark-authoring-i_TKyoVa.js",
       "sha256": "5c86e241dad748e817c9caab6173e0544f93e62651c1285f6eb07478f6ed4f75",
-      "offset": 151756,
+      "offset": 136512,
       "encodedBytes": 156
     },
     "src/artwork/learn/article_1.webp": {
@@ -230,9 +230,9 @@
       "sha256": "2dc594cd6668c31ee65a977ce7c41e962ddbde48d2abd2e2e2e0dac75fb17e97"
     },
     "src/artwork/simulation/Abby.jpg": {
-      "path": "/sparkle/assets/main-Ty468WqB.js",
+      "path": "/sparkle/assets/main-rBoTb7tx.js",
       "sha256": "c8d6cc960a23eae1e5d0449ee321ec2183a132709aaa6979d133d619ee0c9c9d",
-      "offset": 5300,
+      "offset": 5437,
       "encodedBytes": 2828
     },
     "src/artwork/simulation/Ambika-640.webm": {
@@ -240,15 +240,15 @@
       "sha256": "8e1613215220589f865d5bfbc2a7271a0494474aa1d392bc4fff0901af338864"
     },
     "src/artwork/simulation/Ambika.jpg": {
-      "path": "/sparkle/assets/main-Ty468WqB.js",
+      "path": "/sparkle/assets/main-rBoTb7tx.js",
       "sha256": "8ca02da32eec02a23992b9293e2039006a8ef71d5c30912e38e4c257edea1ed3",
-      "offset": 8157,
+      "offset": 8294,
       "encodedBytes": 3544
     },
     "src/artwork/simulation/Dolapo.jpg": {
-      "path": "/sparkle/assets/main-Ty468WqB.js",
+      "path": "/sparkle/assets/main-rBoTb7tx.js",
       "sha256": "791a9a642a160e4be30ac683c947b8845ff15f6704ea6624bf5408821f966df7",
-      "offset": 11730,
+      "offset": 11867,
       "encodedBytes": 3012
     },
     "src/artwork/simulation/Ebony-640.webm": {
@@ -256,9 +256,9 @@
       "sha256": "a764fa515fdbd03f8b54e67a26a1da3de795a020c56d40105beda2b11b3abf63"
     },
     "src/artwork/simulation/Ebony.jpg": {
-      "path": "/sparkle/assets/main-Ty468WqB.js",
+      "path": "/sparkle/assets/main-rBoTb7tx.js",
       "sha256": "09de929858f4867fc83e4845f5dd30ab1baa041d06b9027b5ce63bccd6e59b62",
-      "offset": 14771,
+      "offset": 14908,
       "encodedBytes": 3104
     },
     "src/artwork/simulation/Mehdi-640.webm": {
@@ -266,9 +266,9 @@
       "sha256": "ffe068823f99f1ffb89baee1ad67e08e140f5649f2aa127759377a5a8ec94a16"
     },
     "src/artwork/simulation/Mehdi.jpg": {
-      "path": "/sparkle/assets/main-Ty468WqB.js",
+      "path": "/sparkle/assets/main-rBoTb7tx.js",
       "sha256": "6a8ebbba31febe1e8dc501cfcfb4c1b5b3b1b30c9dbf42bd8257b8634290319e",
-      "offset": 17904,
+      "offset": 18041,
       "encodedBytes": 2820
     },
     "src/artwork/simulation/Munjeet-640.webm": {
@@ -276,9 +276,9 @@
       "sha256": "6e295d2060f210c5d40f01341cced6c6de3ea337ca3df6ea39907d728e29939a"
     },
     "src/artwork/simulation/Munjeet.jpg": {
-      "path": "/sparkle/assets/main-Ty468WqB.js",
+      "path": "/sparkle/assets/main-rBoTb7tx.js",
       "sha256": "bd066b579bb4706476ecee6d980d196537760ece5c7aac3d32332c772cc6d1ae",
-      "offset": 20753,
+      "offset": 20890,
       "encodedBytes": 3156
     },
     "src/artwork/simulation/Tienchai-640.webm": {
@@ -286,9 +286,9 @@
       "sha256": "bf7b29aa6fe60227a9cf4d068e58f7914d1ed0eae3ebd9f9a76c98c472e0effd"
     },
     "src/artwork/simulation/Tienchai.jpg": {
-      "path": "/sparkle/assets/main-Ty468WqB.js",
+      "path": "/sparkle/assets/main-rBoTb7tx.js",
       "sha256": "87c22ed3d99df130a9836b462c74bc9268c00ba880f7341db51bb47c3158d291",
-      "offset": 23938,
+      "offset": 24075,
       "encodedBytes": 3028
     },
     "src/artwork/simulation/movement/alphabet.jpg": {
@@ -800,9 +800,9 @@
       "encodedBytes": 200
     },
     "src/artwork/welcome/facebook.png": {
-      "path": "/sparkle/assets/welcome-entry-CvpottCD.js",
+      "path": "/sparkle/assets/welcome-entry-UQloGBEe.js",
       "sha256": "d1db3368bc6efaa690988543c57e2c9d7dc1cf85815a9a86b4549aafb7513763",
-      "offset": 2356,
+      "offset": 2433,
       "encodedBytes": 1196
     },
     "src/artwork/welcome/folder.png": {
@@ -812,9 +812,9 @@
       "encodedBytes": 184
     },
     "src/artwork/welcome/instagram.png": {
-      "path": "/sparkle/assets/welcome-entry-CvpottCD.js",
+      "path": "/sparkle/assets/welcome-entry-UQloGBEe.js",
       "sha256": "ea8f4315500578e29d807170f3072148659589ed177f333133a1ed7e5a9d594a",
-      "offset": 3579,
+      "offset": 3656,
       "encodedBytes": 2300
     },
     "src/artwork/welcome/learn.png": {
